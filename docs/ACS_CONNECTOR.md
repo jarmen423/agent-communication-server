@@ -175,7 +175,7 @@ client configuration. Choose `--identity` when more than one exists.
 
 - Claude Code: `~/.claude.json`, `mcpServers.nats-hub` ([user scope](https://code.claude.com/docs/en/mcp)).
 - Codex: `~/.codex/config.toml`, `[mcp_servers.nats-hub]` ([MCP configuration](https://developers.openai.com/codex/mcp)).
-- Hermes: `~/.hermes/config.yaml`, `mcp_servers.nats-hub` ([configuration reference](https://github.com/NousResearch/hermes-agent/blob/main/website/docs/reference/mcp-config-reference.md)).
+- Hermes: `~/.hermes/config.yaml`, `mcp_servers.nats-hub` ([configuration reference](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/reference/mcp-config-reference.md)).
 
 `--home <dir>` changes the **client home**, while `ACS_HOME` changes connector
 state. The config uses absolute credential/runtime paths, so tests can launch
