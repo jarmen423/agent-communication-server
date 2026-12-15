@@ -115,13 +115,18 @@ pub async fn add(root: &Path, id: &str, role: &str, provider: Option<&str>) -> R
     if state.agents.contains_key(id) {
         bail!("identity already configured on this device");
     }
+    // Credential files are named after identities, and the default macOS
+    // file system ignores case: `Bot` would share `bot`'s file.
+    if let Some(other) = state.agents.keys().find(|k| k.eq_ignore_ascii_case(id)) {
+        bail!("identity {id} differs from {other}, already on this device, only in case; they would share a credential file");
+    }
     let api = api::authorized(root, &mut state).await?;
     let key = nkeys::KeyPair::new_user();
     let seed = key.seed()?;
     let public = key.public_key();
     // Persist the local key before sending the public half. A retry can refresh
     // a successfully registered identity even after an interrupted JWT request.
-    local::write_creds(root, id, "PENDING", &seed)?;
+    local::create_creds(root, id, &seed)?;
     let mut body =
         json!({"identity": id, "role": role, "public_key": public, "tenant": state.tenant});
     if let Some(p) = provider {
@@ -199,6 +204,10 @@ pub async fn refresh(root: &Path, state: &mut State, id: &str) -> Result<()> {
     if claims["sub"].as_str() != Some(agent.public_key.as_str()) {
         bail!("credential public key mismatch");
     }
+    // The hub binds a connection to the identity named in its JWT.
+    if claims["name"].as_str() != Some(id) {
+        bail!("credential identity mismatch");
+    }
     let expiry = value["expires_at"]
         .as_u64()
         .context("missing NATS expiry")?;
@@ -255,66 +264,4 @@ pub async fn remove(root: &Path, id: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn provider_names_follow_the_control_plane_rule() {
-        for ok in [
-            "claude-code",
-            "codex",
-            "hermes",
-            "claude.ai",
-            "0x",
-            "a",
-            &"a".repeat(51),
-        ] {
-            check_provider(ok).unwrap();
-        }
-        for bad in [
-            "",
-            "Claude",
-            "-x",
-            ".x",
-            "_x",
-            "a b",
-            "a/b",
-            "a:b",
-            "é",
-            &"a".repeat(52),
-        ] {
-            assert!(check_provider(bad).is_err(), "accepted {bad:?}");
-        }
-    }
-
-    #[test]
-    fn rejects_reserved_components_and_api_namespaces() {
-        for name in [
-            "hub-server",
-            "hub-orchestrator",
-            "hub-locks",
-            "visualizer",
-            "wave",
-            "session",
-            "agent",
-            "history",
-            "thread",
-            "envelope",
-            "stats",
-            "ping",
-            "backup",
-            "lock",
-        ] {
-            assert!(
-                check_id(name).is_err(),
-                "reserved identity accepted: {name}"
-            );
-        }
-        for name in ["bot", "Lock", "hub-locks-1", "worker_42"] {
-            check_id(name).unwrap();
-        }
-        for name in ["", "a.b", "*", "../bad"] {
-            assert!(check_id(name).is_err());
-        }
-    }
-}
+mod tests;

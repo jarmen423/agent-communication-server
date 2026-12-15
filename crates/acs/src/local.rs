@@ -255,8 +255,59 @@ pub fn creds_path(root: &Path, id: &str) -> PathBuf {
     root.join("creds").join(format!("{id}.creds"))
 }
 
+/// Base64url text: an nkey seed, or one segment of a JWT.
+fn base64url(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The credential file NATS clients read. A newline in a value could add a
+/// second seed block, which `seed()` and every client would read instead.
+fn creds_text(jwt: &str, seed: &str) -> Result<String> {
+    if !base64url(seed) {
+        bail!("invalid nkey seed");
+    }
+    Ok(format!("-----BEGIN NATS USER JWT-----\n{jwt}\n------END NATS USER JWT------\n\n-----BEGIN USER NKEY SEED-----\n{seed}\n------END USER NKEY SEED------\n"))
+}
+
+/// Replace `id`'s credential; the JWT must be three base64url segments.
 pub fn write_creds(root: &Path, id: &str, jwt: &str, seed: &str) -> Result<()> {
-    atomic_private(&creds_path(root, id), format!("-----BEGIN NATS USER JWT-----\n{jwt}\n------END NATS USER JWT------\n\n-----BEGIN USER NKEY SEED-----\n{seed}\n------END USER NKEY SEED------\n").as_bytes())
+    if jwt.split('.').count() != 3 || !jwt.split('.').all(base64url) {
+        bail!("invalid credential JWT");
+    }
+    atomic_private(&creds_path(root, id), creds_text(jwt, seed)?.as_bytes())
+}
+
+/// Create a new identity's credential file: its seed, and PENDING until the
+/// control plane issues a JWT. Never replaces a file: on a case-insensitive
+/// file system (macOS) `Bot.creds` is `bot.creds`.
+pub fn create_creds(root: &Path, id: &str, seed: &str) -> Result<()> {
+    let text = creds_text("PENDING", seed)?;
+    let path = creds_path(root, id);
+    private_dir(path.parent().context("file must have a parent")?)?;
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    // Claim the name, then fill it atomically like every credential.
+    if let Err(e) = opts.open(&path) {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            bail!(
+                "{} already exists; remove it if no identity on this device uses it",
+                path.display()
+            );
+        }
+        return Err(e.into());
+    }
+    let written = atomic_private(&path, text.as_bytes());
+    if written.is_err() {
+        let _ = fs::remove_file(&path);
+    }
+    written
 }
 
 pub fn seed(root: &Path, id: &str) -> Result<String> {
@@ -310,3 +361,6 @@ mod tests {
         assert_eq!(expiry(0), "not issued yet");
     }
 }
+
+#[cfg(test)]
+mod props;
