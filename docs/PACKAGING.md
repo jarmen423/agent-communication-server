@@ -31,9 +31,11 @@ and leave them out, and the Windows build doesn't compile them.
 | `acs up` | installs a systemd or launchd user service | not available: run `acs up --foreground` (from Task Scheduler, say) |
 | `acs down` | SIGTERM | writes `daemon.stop` in the device directory; the daemon sees it within a second |
 | Python for `mcp install` / `worker run` | `python3`, venv in `…/.venv/bin/python` | `python`, venv in `…\.venv\Scripts\python.exe` |
+| `hub-worker --execute` on a timeout, a cancel or shutdown | SIGKILL to the command's process group | terminates the command's Job Object, so what the command started dies too |
 
 `hub-server` is not built for Windows. The Python workers that
-`acs worker run` starts are not tested there.
+`acs worker run` starts are not tested there: their process handling
+(`worker_backends/proc.py`) is written for POSIX process groups.
 
 Checks:
 

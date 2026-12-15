@@ -41,6 +41,22 @@ fn device() -> tempfile::TempDir {
     root
 }
 
+/// Where `acs` says an identity's credential file is. `acs` prints a Windows
+/// path without the verbatim `\\?\` prefix that `canonicalize` puts on it:
+/// the prefixed form can't be pasted into every program.
+fn creds_path(root: &Path, identity: &str) -> String {
+    let full = root.canonicalize().unwrap();
+    let shown = full.to_str().unwrap();
+    let shown = shown.strip_prefix(r"\\?\").unwrap_or(shown);
+    Path::new(shown)
+        .join("tenants")
+        .join("T")
+        .join("creds")
+        .join(format!("{identity}.creds"))
+        .display()
+        .to_string()
+}
+
 #[test]
 fn credentials_are_never_echoed_in_parser_errors_or_status() {
     let root = tempfile::tempdir().unwrap();
@@ -95,14 +111,10 @@ fn env_prints_eval_ready_exports_for_one_identity() {
     let out = acs(root.path(), &["env", "--shell", "posix", "me"]);
     assert!(out.status.success());
     let script = String::from_utf8(out.stdout).unwrap();
-    let creds = root
-        .path()
-        .canonicalize()
-        .unwrap()
-        .join("tenants/T/creds/me.creds");
+    let creds = creds_path(root.path(), "me");
     for line in [
         "export NATS_URL='wss://nats.example:443'".to_owned(),
-        format!("export NATS_CREDENTIALS_FILE='{}'", creds.display()),
+        format!("export NATS_CREDENTIALS_FILE='{creds}'"),
         "export NATS_HUB_IDENTITY='me'".to_owned(),
     ] {
         assert!(script.lines().any(|l| l == line), "{line} not in {script}");
@@ -135,14 +147,7 @@ fn env_writes_powershell_on_request() {
     let out = acs(root.path(), &["env", "--shell", "powershell", "me"]);
     assert!(out.status.success());
     let script = String::from_utf8(out.stdout).unwrap();
-    let creds = root
-        .path()
-        .canonicalize()
-        .unwrap()
-        .join("tenants")
-        .join("T")
-        .join("creds")
-        .join("me.creds");
+    let creds = creds_path(root.path(), "me");
     let lines: Vec<&str> = script.lines().collect();
     assert_eq!(
         lines[0],
@@ -152,7 +157,7 @@ fn env_writes_powershell_on_request() {
     for line in [
         "$env:ACS_TENANT = 'T'".to_owned(),
         "$env:NATS_URL = 'wss://nats.example:443'".to_owned(),
-        format!("$env:NATS_CREDENTIALS_FILE = '{}'", creds.display()),
+        format!("$env:NATS_CREDENTIALS_FILE = '{creds}'"),
         "$env:NATS_HUB_IDENTITY = 'me'".to_owned(),
     ] {
         assert!(lines.contains(&line.as_str()), "{line} not in {script}");
