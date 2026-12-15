@@ -94,6 +94,12 @@ impl WaveOrchestrator {
                 None => return,
             }
         };
+        if router_refused_our_dispatch(&env) {
+            // The terminal notice the router posts on the task channel when
+            // the accept policy refuses a session_start; `on_rejection`
+            // fails the task from the copy sent to our inbox. Not a spoof.
+            return;
+        }
         if env.meta.from != worker {
             warn!(
                 %wave_id, %task_id, sender = %env.meta.from, expected = %worker,
@@ -174,6 +180,15 @@ impl WaveOrchestrator {
     }
 }
 
+/// The router's notice that the accept policy refused one of our dispatches
+/// (`rejection_notices` in src/router/policy.rs). `hub-server` is a reserved
+/// identity: with per-identity credentials nobody else can send as it.
+fn router_refused_our_dispatch(env: &Envelope) -> bool {
+    env.meta.from == "hub-server"
+        && env.payload["rejected"] == true
+        && env.payload["refused_sender"] == ORCHESTRATOR_IDENTITY
+}
+
 fn worker_refusal_matches(env: &Envelope, dispatch: Option<&str>) -> bool {
     env.payload["refused_sender"] == ORCHESTRATOR_IDENTITY
         && dispatch.is_some_and(|id| env.payload["message_id"].as_str() == Some(id))
@@ -197,5 +212,31 @@ mod tests {
         env.payload["message_id"] = "dispatch-id".into();
         assert!(worker_refusal_matches(&env, Some("dispatch-id")));
         assert!(!worker_refusal_matches(&env, None));
+    }
+
+    #[test]
+    fn only_the_routers_refusal_of_our_dispatch_is_not_a_foreign_sender() {
+        let notice = |from: &str, refused: &str| {
+            Envelope::new(
+                from,
+                "wave.w.task.t",
+                MessageKind::Message,
+                json!({"rejected":true, "status":"error", "refused_sender":refused,
+                       "message_id":"dispatch-id", "task_id":"t"}),
+            )
+        };
+        assert!(router_refused_our_dispatch(&notice(
+            "hub-server",
+            ORCHESTRATOR_IDENTITY
+        )));
+        // Somebody else's refusal, or anybody else claiming one.
+        assert!(!router_refused_our_dispatch(&notice("hub-server", "bob")));
+        assert!(!router_refused_our_dispatch(&notice(
+            "mallory",
+            ORCHESTRATOR_IDENTITY
+        )));
+        let mut accepted = notice("hub-server", ORCHESTRATOR_IDENTITY);
+        accepted.payload["rejected"] = false.into();
+        assert!(!router_refused_our_dispatch(&accepted));
     }
 }

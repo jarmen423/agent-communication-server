@@ -553,3 +553,116 @@ async fn a_replayed_stream_message_is_dropped_and_audited() {
     );
     assert_eq!(counter(&hub.scrape().await, "message_dropped", "replay"), 1);
 }
+
+/// When the accept policy refuses the orchestrator's `session_start`, the
+/// router posts a terminal notice on the wave task channel from `hub-server`
+/// as well as the one to the orchestrator's inbox. That is the refusal
+/// reaching the orchestrator, not somebody spoofing the worker: no
+/// `foreign_sender` alert may name `hub-server` (review finding A-1).
+#[tokio::test]
+async fn a_refused_wave_dispatch_is_not_reported_as_spoofing() {
+    let _guard = STACK_LOCK.lock().await;
+    let Some(hub) = Hub::guarded().await else {
+        eprintln!("skipping: nats-server binary not found");
+        return;
+    };
+    // Waves dispatch on behalf of their creator, lead-1: lead's own worker
+    // takes tasks, alice's worker (owner only) refuses them.
+    let writer = ApiClient::connect_with_identity(&hub.url, "writer-1")
+        .await
+        .unwrap();
+    put_record(&writer, "lead-1", "lead", 1).await;
+    put_record(&writer, "lead-w", "lead", 2).await;
+    put_record(&writer, "alice-w", "alice", 3).await;
+    let lead = ApiClient::connect_with_identity(&hub.url, "lead-1")
+        .await
+        .unwrap();
+    let spawn = |wave: &'static str, worker: &'static str| {
+        let lead = &lead;
+        async move {
+            let task = json!({"task_id": "t1", "worker": worker, "goal": "g",
+                              "write_scope": ["src/t1"], "dependencies": []});
+            lead.request(
+                "wave.create",
+                json!({"wave": {"wave_id": wave, "goal": "g", "status": "pending",
+                                "orchestrator": "lead-1", "metadata": {},
+                                "created_at": chrono::Utc::now().to_rfc3339()},
+                       "tasks": [task]}),
+            )
+            .await
+            .expect("wave.create");
+            lead.request("wave.spawn", json!({"wave_id": wave, "timeout_secs": 60}))
+                .await
+                .expect("wave.spawn");
+        }
+    };
+    let t1_reaches = |wave: &'static str, want: &'static str| {
+        let lead = &lead;
+        async move {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                let snap = lead
+                    .request("wave.status", json!({"wave_id": wave}))
+                    .await
+                    .expect("wave.status");
+                if snap["tasks"][0]["status"] == want {
+                    return;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "t1 of {wave} never {want}: {snap}"
+                );
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+        }
+    };
+
+    // The real thing: the task fails and the refusal is audited once.
+    spawn("w-refused", "alice-w").await;
+    let refused = hub.expect("acl_denied", "accept_policy", 1).await;
+    assert_eq!(refused[0]["identity"], "hub-orchestrator");
+    assert_eq!(refused[0]["target"], "alice-w");
+    t1_reaches("w-refused", "failed").await;
+
+    // Which of the two notices the orchestrator reads first is a race, and
+    // the alert only fired when the task-channel copy came first. So post
+    // that copy, as the router does, on a wave whose task is running.
+    spawn("w-live", "lead-w").await;
+    t1_reaches("w-live", "running").await;
+    let raw = async_nats::connect(&hub.url).await.unwrap();
+    let notice = |from: &str| {
+        let mut env = Envelope::new(
+            from,
+            "wave.w-live.task.t1",
+            MessageKind::Message,
+            json!({"message_id": "dispatch-1", "refused_sender": "hub-orchestrator",
+                   "status": "error", "task_id": "w-live--t1", "result": null,
+                   "error": "lead-w does not accept tasks from hub-orchestrator",
+                   "rejected": true}),
+        );
+        env.meta.id = format!("rej-term:hub-orchestrator:{from}");
+        env.to_json_bytes().unwrap()
+    };
+    raw.publish(
+        "hub.pub.hub-server.wave.w-live.task.t1",
+        notice("hub-server").into(),
+    )
+    .await
+    .unwrap();
+    // The same notice from anybody else is still somebody else's message.
+    raw.publish(
+        "hub.pub.mallory.wave.w-live.task.t1",
+        notice("mallory").into(),
+    )
+    .await
+    .unwrap();
+    raw.flush().await.unwrap();
+    hub.expect("acl_denied", "foreign_sender", 1).await;
+    tokio::time::sleep(Duration::from_millis(500)).await; // room for a stray second line
+    let foreign = hub.of("foreign_sender");
+    assert_eq!(foreign.len(), 1, "{foreign:?}");
+    assert_eq!(foreign[0]["identity"], "mallory");
+    assert_eq!(foreign[0]["target"], "lead-w");
+    t1_reaches("w-live", "running").await; // neither notice ended the task
+    assert_eq!(hub.of("accept_policy").len(), 1);
+}
