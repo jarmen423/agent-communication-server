@@ -276,6 +276,40 @@ async fn ws_upgrade_token_with_special_chars() {
 
 // ── Loopback guard helper ───────────────────────────────────────
 
+/// A client that falls behind the feed is told how much it missed, gets the
+/// rest, and the gap is on the audit log.
+#[tokio::test]
+async fn a_client_that_falls_behind_is_told_and_the_gap_is_audited() {
+    use futures_util::StreamExt;
+    use nats_hub::audit::{self, Reason};
+    let (addr, tx) = spawn_bridge(test_config()).await;
+    let (mut ws, _resp) = tokio_tungstenite::connect_async(ws_uri(addr, "/ws"))
+        .await
+        .unwrap();
+    while tx.receiver_count() == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let before = audit::global().count(Reason::WsLagged);
+    // 40 events at once into a feed that holds 16 (`spawn_bridge`). This
+    // test's runtime has one thread, so the bridge can't read in between.
+    for n in 0..40 {
+        tx.send(format!(r#"{{"n":{n}}}"#)).unwrap();
+    }
+    let mut got = Vec::new();
+    while got.len() < 17 {
+        let msg = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        got.push(msg.into_text().unwrap().to_string());
+    }
+    let mut expected = vec![r#"{"type":"lagged","skipped":24}"#.to_string()];
+    expected.extend((24..40).map(|n| format!(r#"{{"n":{n}}}"#)));
+    assert_eq!(got, expected);
+    assert!(audit::global().count(Reason::WsLagged) > before);
+}
+
 #[test]
 fn loopback_addr_detection() {
     assert!(is_loopback_addr("127.0.0.1:9191"));

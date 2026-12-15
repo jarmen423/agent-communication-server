@@ -210,11 +210,12 @@ increase(nats_hub_audit_dropped_total[10m]) > 0 or increase(mcp_remote_audit_dro
 - `tests/audit_in_process.rs`: the query API and the lock service, with
   exact counts.
 - `src/router/audit_tests.rs`: presence, reserved identities, history
-  overflow.
+  overflow and a history write the database refuses.
+- `tests/wave_orchestrator.rs` (`foreign_sender`) and `tests/ws_bridge.rs`
+  (`ws_lagged`), next to the behaviour they report.
 - `tests/python/test_remote_mcp_audit.py`,
   `test_remote_mcp_limits.py`, `test_remote_mcp_flood.py`: the endpoint's
   events, that no credential reaches any log, and the counters under a
   flood.
 
-`foreign_sender`, `mirror_write_failed` and `ws_lagged` have no test of
-their own: each is one `audit::emit` call next to an existing log line.
+Every reason in the hub-server catalog is provoked by at least one of these.

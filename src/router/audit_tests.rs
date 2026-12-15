@@ -130,3 +130,25 @@ async fn every_dropped_history_write_is_audited() {
     assert_eq!(mirror.dropped(), 3);
     assert!(count(Reason::MirrorOverflow) >= before + 3);
 }
+
+#[tokio::test]
+async fn a_history_write_the_database_refuses_is_audited() {
+    let storage: Arc<dyn Storage> = {
+        let s = crate::SurrealStorage::connect_memory().await.unwrap();
+        s.migrate().await.unwrap();
+        Arc::new(s)
+    };
+    let before = count(Reason::MirrorWriteFailed);
+    let mirror = mirror::StorageMirror::new(storage.clone(), 8, None);
+    // One message queued twice: the second write finds its record taken.
+    let env = Envelope::new("a", "c", MessageKind::Message, json!({}));
+    for _ in 0..2 {
+        assert!(mirror.enqueue(mirror::MirrorOp::Envelope(Box::new(env.clone()))));
+    }
+    mirror.start().await;
+    // Both writes have run once the queue is drained. A write that fails
+    // while draining also fails the drain, which is not what this checks.
+    let _ = mirror.drain().await;
+    assert!(storage.get_envelope(&env.meta.id).await.unwrap().is_some());
+    assert!(count(Reason::MirrorWriteFailed) > before);
+}
