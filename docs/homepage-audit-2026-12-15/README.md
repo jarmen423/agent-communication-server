@@ -21,6 +21,14 @@ exactly:
 | `git rev-parse origin/iter2/homepage:site` vs the rebased `site` (before the fixes below) | same tree, `35e199f7` |
 | `git diff origin/main <rebased> -- . ':(exclude)site'` | empty |
 
+One commit on the branch is not about the site: `badae05`, the test-support
+fix from `feat/enterprise-hardening-20261215` (`cc4da87` there). `main`'s Rust
+tests look for the client binaries beside the test executable, and cargo
+1.100 moved test executables, so with today's stable toolchain `main`'s own
+CI fails. This branch's first CI run showed it (step "Rust tests", `No such
+file or directory`). With the fix the branch passes CI without waiting for
+the other one. That commit changes tests only.
+
 ## What was audited
 
 The static export (`npm run build:static`, what `npm run deploy:cf` ships),
