@@ -172,9 +172,19 @@ All runs were on this devbox: 4 cores, rustc/cargo 1.100, nats-server 2.15, Pyth
 - Rust grew by 82 tests: 50 property tests plus about 30 regression tests.
 - The 40 pytest skips need an environment this box doesn't provide: the manifest stack (run separately above), the operator-mode stack (`nsc` is not installed), or another platform.
 
-**Not run here:**
-- `make test-remote-mcp` and `make test-acs` (operator stack; they need `nsc`);
-- `reuse lint` (not installed). Every new file matches `REUSE.toml`'s `**` (Apache-2.0) or `src/**` (BUSL-1.1).
+**Not run on the devbox, but run by GitHub CI.** `make test-remote-mcp` and `make test-acs` need the
+operator stack, which needs `nsc`; `reuse lint` isn't installed here. CI on the pushed branch
+(`b65831a`, runs 49638953909 / 49638953846 / 49638953871) is **green**: every `ci` step passed,
+`plugins` passed, and the `release` dry run built linux x86_64/arm64 and macOS arm64 and passed the
+checksum + install smoke test. The `ci` steps:
+- REUSE licensing, fmt, build;
+- Rust and Python suites in default, bound and durable modes;
+- manifest writer + accept policy;
+- the Playwright visualizer + bound-TUI smoke test;
+- operator mode (pinned nsc, scoped JWTs, tenants, credential lifecycle);
+- the remote MCP e2e (OAuth, two replicas);
+- the ACS connector e2e (real credential expiry);
+- no-storage.
 
 **Reproduce:**
 - `scripts/dev/with_stack.sh cargo test --workspace --features tui`
