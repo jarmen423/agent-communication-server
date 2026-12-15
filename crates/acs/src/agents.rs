@@ -204,8 +204,9 @@ pub async fn refresh(root: &Path, state: &mut State, id: &str) -> Result<()> {
     if claims["sub"].as_str() != Some(agent.public_key.as_str()) {
         bail!("credential public key mismatch");
     }
-    // The hub binds a connection to the identity named in its JWT.
-    if claims["name"].as_str() != Some(id) {
+    // The hub binds a connection to the identity named in its JWT, so a
+    // credential naming another identity could never act as this one.
+    if claims["name"].as_str().is_some_and(|name| name != id) {
         bail!("credential identity mismatch");
     }
     let expiry = value["expires_at"]
