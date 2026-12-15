@@ -21,18 +21,29 @@ pub struct WaveTaskInput {
     pub verify_cmd: Option<String>,
 }
 
-/// Return true when two write-scope paths overlap (same path or parent/child).
-fn scopes_overlap(a: &str, b: &str) -> bool {
-    if a == b {
-        return true;
-    }
-    a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
-}
+/// Most tasks one wave may define.
+pub const MAX_TASKS: usize = 1000;
+/// Most write scopes one task may declare.
+pub const MAX_SCOPES_PER_TASK: usize = 1024;
+/// Longest write scope, in bytes.
+pub const MAX_SCOPE_LEN: usize = 1024;
 
 /// Validate task definitions before persisting a wave.
+///
+/// Two scopes of different tasks overlap when they are the same path or one
+/// is a parent of the other (`src` and `src/lib`). Any agent may send this
+/// list (`wave.create`), and it is checked on the async runtime, so the check
+/// must stay linear: comparing every pair of scopes took ~445 s of CPU for
+/// one 1 MB request (1000 tasks × 110 scopes) and pinned a runtime worker.
 pub fn validate_tasks(tasks: &[WaveTaskInput]) -> Result<()> {
     if tasks.is_empty() {
         bail!("tasks list must not be empty");
+    }
+    if tasks.len() > MAX_TASKS {
+        bail!(
+            "a wave may have at most {MAX_TASKS} tasks ({} given)",
+            tasks.len()
+        );
     }
 
     for task in tasks {
@@ -59,25 +70,72 @@ pub fn validate_tasks(tasks: &[WaveTaskInput]) -> Result<()> {
         }
     }
 
-    for i in 0..tasks.len() {
-        for j in (i + 1)..tasks.len() {
-            for scope_a in &tasks[i].write_scope {
-                for scope_b in &tasks[j].write_scope {
-                    if scopes_overlap(scope_a, scope_b) {
-                        bail!(
-                            "overlapping write scopes: task '{}' ({scope_a}) vs task '{}' ({scope_b})",
-                            tasks[i].task_id,
-                            tasks[j].task_id
-                        );
-                    }
+    check_scopes(tasks)?;
+    check_dependency_cycles(tasks)?;
+
+    Ok(())
+}
+
+/// Reject write scopes of different tasks that overlap: the same path, or one
+/// a `/`-parent of the other. Linear in the total scope length: every scope
+/// is indexed once, then each scope looks up its own `/`-prefixes, which
+/// finds every parent/child pair from the child's side.
+fn check_scopes(tasks: &[WaveTaskInput]) -> Result<()> {
+    use std::collections::HashMap;
+
+    let mut owner: HashMap<&str, usize> = HashMap::new();
+    for (i, task) in tasks.iter().enumerate() {
+        if task.write_scope.len() > MAX_SCOPES_PER_TASK {
+            bail!(
+                "task '{}' declares {} write scopes (at most {MAX_SCOPES_PER_TASK})",
+                task.task_id,
+                task.write_scope.len()
+            );
+        }
+        for scope in &task.write_scope {
+            if scope.len() > MAX_SCOPE_LEN {
+                bail!(
+                    "task '{}' has a write scope longer than {MAX_SCOPE_LEN} bytes",
+                    task.task_id
+                );
+            }
+            if let Some(&j) = owner.get(scope.as_str()).filter(|&&j| j != i) {
+                return overlap(tasks, j, scope, i, scope);
+            }
+            owner.insert(scope, i);
+        }
+    }
+    for (i, task) in tasks.iter().enumerate() {
+        for scope in &task.write_scope {
+            for (k, _) in scope.match_indices('/') {
+                let parent = &scope[..k];
+                if let Some(&j) = owner.get(parent).filter(|&&j| j != i) {
+                    return overlap(tasks, j, parent, i, scope);
                 }
             }
         }
     }
-
-    check_dependency_cycles(tasks)?;
-
     Ok(())
+}
+
+/// The overlap error, naming the earlier task first.
+fn overlap(
+    tasks: &[WaveTaskInput],
+    a: usize,
+    scope_a: &str,
+    b: usize,
+    scope_b: &str,
+) -> Result<()> {
+    let ((a, scope_a), (b, scope_b)) = if a <= b {
+        ((a, scope_a), (b, scope_b))
+    } else {
+        ((b, scope_b), (a, scope_a))
+    };
+    bail!(
+        "overlapping write scopes: task '{}' ({scope_a}) vs task '{}' ({scope_b})",
+        tasks[a].task_id,
+        tasks[b].task_id
+    )
 }
 
 /// Reject dependency cycles. A cycle means tasks wait on each other forever —
@@ -229,6 +287,59 @@ mod tests {
             task("x", &["src/x"], &["root", "root", "root"]),
         ];
         validate_tasks(&tasks).unwrap();
+    }
+
+    #[test]
+    fn overlap_rules_match_the_pairwise_definition() {
+        for (a, b, overlap) in [
+            ("src", "src/lib", true),
+            ("src/lib", "src", true),
+            ("src", "src", true),
+            ("src", "srcx", false),
+            ("src", "src-x/y", false),
+            ("src/a", "src/b", false),
+            ("x//y", "x/", true),
+            ("/abs", "", true),
+            ("a/b/c", "a/b", true),
+        ] {
+            let tasks = vec![task("a", &[a], &[]), task("b", &[b], &[])];
+            assert_eq!(validate_tasks(&tasks).is_err(), overlap, "{a:?} vs {b:?}");
+        }
+        // Within one task, overlapping or repeated scopes are fine.
+        validate_tasks(&[task("a", &["src", "src/lib", "src"], &[])]).unwrap();
+    }
+
+    #[test]
+    fn large_disjoint_scope_sets_validate_quickly() {
+        // Regression: the pairwise check ran 6e9 comparisons (~445 s of CPU
+        // in a release build) for this 1 MB request, on the async runtime.
+        let tasks: Vec<WaveTaskInput> = (0..MAX_TASKS)
+            .map(|t| {
+                let scopes: Vec<String> = (0..110).map(|s| format!("{}", t * 110 + s)).collect();
+                let refs: Vec<&str> = scopes.iter().map(String::as_str).collect();
+                task(&format!("t{t}"), &refs, &[])
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        validate_tasks(&tasks).unwrap();
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "took {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn oversized_wave_definitions_are_refused() {
+        let many: Vec<WaveTaskInput> = (0..=MAX_TASKS)
+            .map(|t| task(&format!("t{t}"), &[], &[]))
+            .collect();
+        assert!(validate_tasks(&many).is_err());
+        let scopes: Vec<String> = (0..=MAX_SCOPES_PER_TASK).map(|s| s.to_string()).collect();
+        let refs: Vec<&str> = scopes.iter().map(String::as_str).collect();
+        assert!(validate_tasks(&[task("a", &refs, &[])]).is_err());
+        let long = "x".repeat(MAX_SCOPE_LEN + 1);
+        assert!(validate_tasks(&[task("a", &[&long], &[])]).is_err());
     }
 
     #[test]
