@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import re
 
-_VALID = re.compile(r"^[A-Za-z0-9_-]+$")
+# One NATS token of at most 128 characters (MAX_IDENTITY_LEN in
+# crates/client/src/protocol.rs). Use ``fullmatch``: ``$`` also matches before
+# a trailing newline, so ``match`` accepted "alice\n" as a name of its own.
+_VALID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 # Mirrors crates/client/src/query_api.rs OP_NAMESPACES and
 # crates/client/src/protocol.rs RESERVED_IDENTITIES; tests/python/
 # test_stub_identity_rules_sync.py fails if they drift.
@@ -34,8 +37,8 @@ def check_provider(provider):
 
 
 def check_identity(name: str) -> str:
-    if not isinstance(name, str) or not _VALID.match(name):
-        raise ValueError(f"invalid identity {name!r}: must be one or more of [A-Za-z0-9_-]")
+    if not isinstance(name, str) or not _VALID.fullmatch(name):
+        raise ValueError(f"invalid identity {name!r}: must be 1 to 128 of [A-Za-z0-9_-]")
     if name in OP_NAMESPACES:
         raise ValueError(f"identity {name!r} collides with a query-API op namespace")
     if name in RESERVED:

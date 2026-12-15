@@ -328,6 +328,30 @@ async fn invalid_meta_to_is_dropped() {
 }
 
 #[tokio::test]
+async fn oversize_recipient_is_dropped_not_published() {
+    // Regression: `meta.to` had no length cap, so a DM to a 5 KB identity
+    // made the router publish `channel.inbox.<5 KB>`. nats-server closes a
+    // connection whose protocol line exceeds `max_control_line` (4096), and
+    // that connection is hub-server's (router, query API, orchestrator); with
+    // `--durable` the unacked ingress message replayed it forever.
+    let core = RouterCore::new();
+    for len in [crate::protocol::MAX_IDENTITY_LEN + 1, 5000] {
+        let env =
+            Envelope::new("alice", "chat", MessageKind::Message, json!({})).to("x".repeat(len));
+        for subject in ["hub.pub.alice.chat", "hub.send.chat"] {
+            assert!(
+                core.on_send(subject, &bytes(&env)).is_none(),
+                "{len}-byte meta.to routed on {subject}"
+            );
+        }
+    }
+    let longest = "x".repeat(crate::protocol::MAX_IDENTITY_LEN);
+    let env = Envelope::new("alice", "chat", MessageKind::Message, json!({})).to(&longest);
+    let (dest, _, _) = core.on_send("hub.pub.alice.chat", &bytes(&env)).unwrap();
+    assert_eq!(dest, format!("channel.inbox.{longest}"));
+}
+
+#[tokio::test]
 async fn bound_send_overwrites_meta_channel_from_subject() {
     let core = RouterCore::new();
     // body claims another channel; the subject decides

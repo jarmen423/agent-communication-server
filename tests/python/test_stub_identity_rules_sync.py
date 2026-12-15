@@ -26,3 +26,25 @@ def test_op_namespaces_match_rust():
 def test_reserved_identities_match_rust():
     rust = _rust_str_array(ROOT / "crates/client/src/protocol.rs", "RESERVED_IDENTITIES")
     assert identity_rules.RESERVED == rust
+
+
+def test_identity_length_cap_matches_rust():
+    src = (ROOT / "crates/client/src/protocol.rs").read_text()
+    rust = int(re.search(r"pub const MAX_IDENTITY_LEN: usize = (\d+);", src).group(1))
+    assert identity_rules.check_identity("a" * rust) == "a" * rust
+    try:
+        identity_rules.check_identity("a" * (rust + 1))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("over-long identity minted")
+
+
+def test_trailing_newline_is_not_a_new_identity():
+    """``re.match`` with ``$`` accepted "alice\\n" next to "alice"."""
+    for bad in ["alice\n", "alice\r\n", "\nalice", "ali ce", ""]:
+        try:
+            identity_rules.check_identity(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"{bad!r} minted")
