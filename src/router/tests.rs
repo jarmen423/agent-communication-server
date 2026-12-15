@@ -412,6 +412,27 @@ async fn destinations_are_always_literal_subjects() {
 }
 
 #[tokio::test]
+async fn malformed_send_subjects_are_never_legacy_sends() {
+    // Found by routed_envelopes_obey_the_routing_contract: "hub.pub.a." has
+    // no channel token, so it wasn't a bound subject and fell through to the
+    // legacy path (self-asserted `meta.from`, routed to channel.unknown).
+    let core = RouterCore::new();
+    let env = Envelope::new("mallory", "chat", MessageKind::Message, json!({}));
+    for subject in [
+        "hub.pub.a.",
+        "hub.pub.a",
+        "hub.pub",
+        "hub.send",
+        "hub.send.",
+        "other.x",
+    ] {
+        assert!(core.on_send(subject, &bytes(&env)).is_none(), "{subject}");
+    }
+    assert!(core.on_send("hub.send.chat", &bytes(&env)).is_some());
+    assert!(core.on_send("hub.pub.alice.chat", &bytes(&env)).is_some());
+}
+
+#[tokio::test]
 async fn router_clock_dates_every_routed_envelope() {
     // Regression: `meta.timestamp` came from the sender. History is ordered
     // and paged by it, so year-2099 rows sat above everyone's history, and

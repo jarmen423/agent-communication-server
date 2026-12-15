@@ -148,6 +148,18 @@ impl RouterCore {
             return None;
         }
         let tenant = self.tenant.as_deref();
+        // Only `hub.pub.<identity>.<channel>` and `hub.send.<channel>` are
+        // sends. Anything else, a malformed `hub.pub.` subject in particular
+        // (`hub.pub.a.`), is dropped instead of being routed as a legacy send
+        // with a self-asserted `meta.from`. Found by the routing property;
+        // the subscriptions don't deliver such subjects today.
+        let legacy_send = subject
+            .strip_prefix(subjects::SEND_PREFIX)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .is_some_and(|channel| !channel.is_empty());
+        if !legacy_send && bound_send_subject(subject).is_none() {
+            return None;
+        }
         let channel: &str = match bound_send_subject(subject) {
             Some((ident, channel)) if valid_identity(ident) => {
                 // The subject is the identity proof: overwrite the
