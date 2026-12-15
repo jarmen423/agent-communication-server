@@ -35,16 +35,16 @@ async fn runtime(
     let Some(server) = discovered else {
         return crate::runtime::install(root, python).await;
     };
-    let server = server.canonicalize()?;
+    let server = crate::platform::canonical(&server)?;
     let python = python
         .or_else(|| {
             server
                 .parent()?
                 .parent()
-                .map(|p| p.join(".venv/bin/python"))
+                .map(|p| crate::platform::venv_python(&p.join(".venv")))
                 .filter(|p| p.is_file())
         })
-        .unwrap_or_else(|| PathBuf::from("python3"));
+        .unwrap_or_else(|| PathBuf::from(crate::platform::SYSTEM_PYTHON));
     // Preserve a venv interpreter's symlink: canonicalizing it selects the
     // system interpreter and silently drops the venv's installed packages.
     let python = if python.is_file() && !python.is_absolute() {

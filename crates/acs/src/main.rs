@@ -5,6 +5,7 @@ mod exec;
 mod install;
 mod local;
 mod migration;
+mod platform;
 mod runtime;
 mod tenants;
 mod worker;
@@ -54,7 +55,14 @@ enum Command {
     /// Show the device, its identities and their credential expiry
     Status,
     /// Print `export` lines for one identity: eval "$(acs env <id>)"
-    Env { identity: String },
+    Env {
+        identity: String,
+        /// Shell to write for: posix (`eval "$(acs env <id>)"`) or powershell
+        /// (`acs env <id> | Out-String | Invoke-Expression`). Default: this
+        /// platform's
+        #[arg(long, value_enum)]
+        shell: Option<exec::Shell>,
+    },
     /// Run a command as one identity: acs exec <id> -- hub-delegate …
     Exec {
         identity: String,
@@ -190,7 +198,9 @@ async fn main() -> Result<()> {
                     args,
                 },
         } => worker::run(&root, &backend, &identity, &args).await?,
-        Command::Env { identity } => exec::print(&root, &identity)?,
+        Command::Env { identity, shell } => {
+            exec::print(&root, &identity, shell.unwrap_or_else(exec::Shell::native))?
+        }
         Command::Exec { identity, command } => exec::run(&root, &identity, &command).await?,
         command => {
             let _lock = local::lock(&device_root, "operation.lock")?;

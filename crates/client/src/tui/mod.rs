@@ -155,6 +155,8 @@ pub async fn run(opts: TuiOptions) -> Result<()> {
         loop {
             // Poll with timeout so we don't block forever (allows Tick)
             if crossterm::event::poll(Duration::from_millis(250)).unwrap_or(false) {
+                // The Key arm can't be a guard (it moves `key`); keep the two alike.
+                #[allow(clippy::collapsible_match)]
                 match crossterm::event::read() {
                     Ok(CtEvent::Key(key)) => {
                         if key_tx.send(AppEvent::Key(key)).is_err() {
@@ -244,7 +246,7 @@ async fn run_loop(
                 }
 
                 // P1-3: lazy wave task fetch on selection change.
-                maybe_fetch_wave(app, tx, &mut last_wave_fetched, &opts.nats_url, &identity);
+                maybe_fetch_wave(app, tx, &mut last_wave_fetched, &opts.nats_url, identity);
 
                 if draw_now || (is_tick && needs_redraw) {
                     terminal.draw(|frame| ui::draw(frame, app))?;

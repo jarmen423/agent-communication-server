@@ -92,7 +92,7 @@ fn status_shows_expiry_as_rfc3339_and_relative_time() {
 #[test]
 fn env_prints_eval_ready_exports_for_one_identity() {
     let root = device();
-    let out = acs(root.path(), &["env", "me"]);
+    let out = acs(root.path(), &["env", "--shell", "posix", "me"]);
     assert!(out.status.success());
     let script = String::from_utf8(out.stdout).unwrap();
     let creds = root
@@ -108,21 +108,126 @@ fn env_prints_eval_ready_exports_for_one_identity() {
         assert!(script.lines().any(|l| l == line), "{line} not in {script}");
     }
     // The output really is eval-able by a POSIX shell, and clears stray auth.
-    let shell = Command::new("sh")
-        .arg("-c")
-        .arg(format!(
-            "{script}\nprintf '%s|%s|%s' \"$NATS_URL\" \"$NATS_HUB_IDENTITY\" \"${{NATS_TOKEN-unset}}\""
-        ))
-        .env("NATS_TOKEN", "stale")
-        .output()
-        .unwrap();
-    assert_eq!(
-        String::from_utf8_lossy(&shell.stdout),
-        "wss://nats.example:443|me|unset"
-    );
+    #[cfg(unix)]
+    {
+        let shell = Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                "{script}\nprintf '%s|%s|%s' \"$NATS_URL\" \"$NATS_HUB_IDENTITY\" \"${{NATS_TOKEN-unset}}\""
+            ))
+            .env("NATS_TOKEN", "stale")
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&shell.stdout),
+            "wss://nats.example:443|me|unset"
+        );
+        // POSIX is what a Unix `acs env` writes when it isn't told.
+        let default = acs(root.path(), &["env", "me"]);
+        assert_eq!(String::from_utf8(default.stdout).unwrap(), script);
+    }
     assert!(!acs(root.path(), &["env", "nobody"]).status.success());
 }
 
+#[test]
+fn env_writes_powershell_on_request() {
+    let root = device();
+    let out = acs(root.path(), &["env", "--shell", "powershell", "me"]);
+    assert!(out.status.success());
+    let script = String::from_utf8(out.stdout).unwrap();
+    let creds = root
+        .path()
+        .canonicalize()
+        .unwrap()
+        .join("tenants")
+        .join("T")
+        .join("creds")
+        .join("me.creds");
+    let lines: Vec<&str> = script.lines().collect();
+    assert_eq!(
+        lines[0],
+        "Remove-Item -ErrorAction SilentlyContinue Env:NATS_USER, Env:NATS_PASSWORD, \
+         Env:NATS_TOKEN, Env:NATS_NKEY, Env:NATS_NKEYS_SEED"
+    );
+    for line in [
+        "$env:ACS_TENANT = 'T'".to_owned(),
+        "$env:NATS_URL = 'wss://nats.example:443'".to_owned(),
+        format!("$env:NATS_CREDENTIALS_FILE = '{}'", creds.display()),
+        "$env:NATS_HUB_IDENTITY = 'me'".to_owned(),
+    ] {
+        assert!(lines.contains(&line.as_str()), "{line} not in {script}");
+    }
+    assert!(!script.contains("export "));
+    let bad = acs(root.path(), &["env", "--shell", "fish", "me"]);
+    assert!(!bad.status.success());
+}
+
+/// The daemon stops when asked through its stop file. That is how
+/// `acs down` reaches it where there is no SIGTERM to send (Windows).
+#[test]
+fn the_daemon_stops_on_its_stop_file_and_ignores_a_stale_one() {
+    use std::time::{Duration, Instant};
+    let root = device();
+    // Only the identity whose credential is fresh: nothing to renew, so the
+    // daemon never calls the (nonexistent) control plane.
+    let tenant = root.path().join("tenants/T/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&tenant).unwrap()).unwrap();
+    state["agents"].as_object_mut().unwrap().remove("old");
+    std::fs::write(&tenant, state.to_string()).unwrap();
+    // Left behind by a daemon that died: must not stop the next one.
+    std::fs::write(root.path().join("daemon.stop"), "stop").unwrap();
+
+    let mut daemon = Command::new(env!("CARGO_BIN_EXE_acs"))
+        .args(["up", "--foreground"])
+        .env("ACS_HOME", root.path())
+        .env("ACS_NO_KEYRING", "1")
+        .env_remove("ACS_SERVER")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let wait_for = |what: &str, done: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !done() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let pid_file = root.path().join("daemon.pid");
+    let stop_file = root.path().join("daemon.stop");
+    wait_for("the daemon to start", &|| pid_file.exists());
+    assert!(!stop_file.exists(), "the stale request was not cleared");
+    // Still running a couple of ticks later.
+    std::thread::sleep(Duration::from_millis(2500));
+    assert!(
+        daemon.try_wait().unwrap().is_none(),
+        "the daemon stopped by itself"
+    );
+    assert!(
+        String::from_utf8_lossy(&acs(root.path(), &["status"]).stdout).contains("Daemon: running")
+    );
+
+    std::fs::write(&stop_file, "stop").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let status = loop {
+        if let Some(status) = daemon.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = daemon.kill();
+            panic!("the daemon ignored its stop file");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(status.success(), "{status:?}");
+    assert!(!pid_file.exists() && !stop_file.exists());
+    assert!(
+        String::from_utf8_lossy(&acs(root.path(), &["status"]).stdout).contains("Daemon: stopped")
+    );
+}
+
+#[cfg(unix)] // drives `sh`
 #[test]
 fn exec_runs_a_command_as_the_identity_and_keeps_its_exit_status() {
     let root = device();

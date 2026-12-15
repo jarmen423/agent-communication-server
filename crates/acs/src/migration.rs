@@ -150,7 +150,7 @@ async fn upgrade(root: &Path) -> Result<()> {
     local::atomic_private(&root.join("state.json.bak"), &bytes)?;
     if !root.join("tenants").exists() {
         fs::rename(stage.join("tenants"), root.join("tenants"))?;
-        fs::File::open(root)?.sync_all()?;
+        crate::platform::sync_dir(root)?;
     }
     if restored {
         for (id, bytes) in &credentials {
@@ -163,7 +163,7 @@ async fn upgrade(root: &Path) -> Result<()> {
         destination.clone(),
         root.join("tenants"),
     ] {
-        fs::File::open(dir)?.sync_all()?;
+        crate::platform::sync_dir(&dir)?;
     }
     // Individual links preserve the old paths even if interrupted between links.
     local::private_dir(&root.join("creds"))?;
@@ -189,11 +189,11 @@ async fn upgrade(root: &Path) -> Result<()> {
             &link,
         )?;
         fs::rename(link, old)?;
-        fs::File::open(root.join("creds"))?.sync_all()?;
+        crate::platform::sync_dir(&root.join("creds"))?;
     }
     local::atomic_private(&root.join("current"), state.tenant.as_bytes())?;
     fs::rename(stage.join("device.json"), root.join("device.json"))?;
-    fs::File::open(root)?.sync_all()?;
+    crate::platform::sync_dir(root)?;
     fs::remove_file(root.join("state.json"))?;
     fs::remove_dir_all(stage)?;
     drop(_lock);
