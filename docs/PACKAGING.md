@@ -25,7 +25,7 @@ and leave them out, and the Windows build doesn't compile them.
 
 | | Unix | Windows |
 |---|---|---|
-| Device state | `$ACS_HOME`, else `~/.config/acs` | `%ACS_HOME%`, else `%USERPROFILE%\.config\acs` |
+| Device state | `$ACS_HOME`, else `~/.config/acs`; the directory is made `0700` | `%ACS_HOME%`, else `%USERPROFILE%\.config\acs`; the directory gets a protected DACL for you, SYSTEM and Administrators, which everything inside inherits. `acs` refuses a directory it can't restrict (FAT, exFAT) |
 | Refresh token | Keychain / Secret Service, else a `0600` file | Credential Manager, else a file in the profile |
 | `acs env <id>` | `export …` lines for `eval "$(acs env <id>)"` | `$env:…` lines: `acs env <id> \| Out-String \| Invoke-Expression`. `--shell posix\|powershell` picks one explicitly. The PowerShell lines are pure ASCII: a character outside printable ASCII, including the typographic quotes U+2018–U+201B that PowerShell also ends a string at, is written `[char]0xNNNN` (`'C:\Users\O' + [char]0x2019 + 'Brien\…'`), so no value can end its string and no console code page can garble it |
 | `acs up` | installs a systemd or launchd user service | not available: run `acs up --foreground` (from Task Scheduler, say) |

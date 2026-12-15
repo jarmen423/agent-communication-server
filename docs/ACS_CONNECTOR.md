@@ -121,7 +121,9 @@ isolated installs/tests. Refresh tokens use the OS keychain (`keyring`:
 macOS Keychain, Linux Secret Service). When unavailable, an atomic `0600`
 `refresh.token` file is used with a clear message. `ACS_NO_KEYRING=1` forces
 that fallback for headless tests. State and credential files are also `0600`,
-inside the private `0700` state directory. Complete files are synced and
+inside the private `0700` state directory (on Windows: a protected DACL for the
+user, SYSTEM and Administrators, set on the directory when it doesn't have one
+yet and inherited by everything inside; see `docs/PACKAGING.md`). Complete files are synced and
 renamed over the old file; no partial seed/JWT pair is exposed. Separate
 operation and daemon locks serialize refresh-token rotation and identity edits.
 

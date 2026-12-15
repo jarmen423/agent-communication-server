@@ -1,8 +1,12 @@
 //! The few places where Windows and Unix differ: where the home directory
 //! is, what the Python interpreter and a venv's interpreter are called, how
-//! an executable is named, and what can be fsynced.
+//! an executable is named, what can be fsynced, and how a directory is made
+//! private.
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
+
+#[cfg(windows)]
+mod acl;
 
 /// The interpreter to create a venv with: `python3` on Unix. Windows
 /// installers provide `python`, and `python3` there is a Store alias.
@@ -87,6 +91,21 @@ fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
         }
         _ => path,
     }
+}
+
+/// Make `dir`, the root of `acs`'s state, private to this user: mode `0700`
+/// on Unix, a protected DACL on Windows (see `acl`). Everything `acs` keeps
+/// below it (nkey seeds, the refresh token, `daemon.stop`) is then out of
+/// other local users' reach, wherever `ACS_HOME` puts it.
+pub fn make_private(dir: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    #[cfg(windows)]
+    acl::private_dir(dir)?;
+    Ok(())
 }
 
 /// Flush a directory entry (a rename, a new file) to disk. Unix only:
