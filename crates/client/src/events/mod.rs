@@ -37,6 +37,6 @@ pub fn event_type(env: &Envelope) -> Option<&str> {
 }
 
 /// Return the nested `data` object, falling back to the full payload.
-pub fn event_data<'a>(env: &'a Envelope) -> &'a serde_json::Value {
+pub fn event_data(env: &Envelope) -> &serde_json::Value {
     env.payload.get("data").unwrap_or(&env.payload)
 }
