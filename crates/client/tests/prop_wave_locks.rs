@@ -23,9 +23,12 @@ fn edgy_id() -> impl Strategy<Value = String> {
     "[ab:-]{1,5}"
 }
 
-/// [`edgy_id`]s the validator accepts (whatever it accepts at the time).
+/// Ids the validator accepts (whatever it accepts at the time): mostly
+/// ordinary dashed ids, plus [`edgy_id`]s, which find ambiguous joins on a
+/// validator that lets separators through.
 fn accepted_edgy_id() -> impl Strategy<Value = String> {
-    edgy_id().prop_filter("accepted id", |id| validate_id("id", id).is_ok())
+    prop_oneof![3 => "[ab]([ab-]{0,3}[ab])?", 1 => edgy_id()]
+        .prop_filter("accepted id", |id| validate_id("id", id).is_ok())
 }
 
 fn task(id: &str, scopes: Vec<String>, deps: Vec<String>) -> WaveTaskInput {

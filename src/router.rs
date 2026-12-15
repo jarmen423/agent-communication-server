@@ -29,6 +29,8 @@ mod provenance_tests;
 #[cfg(all(test, feature = "storage-surreal"))]
 mod review_tests;
 mod routing;
+#[cfg(test)]
+mod routing_props;
 mod state;
 #[cfg(all(test, feature = "storage-surreal"))]
 mod tests;
