@@ -69,3 +69,29 @@ async fn out_of_range_lookback_windows_do_not_panic() {
         assert!(r.ok, "agent.find alive_within_secs={secs}: {:?}", r.error);
     }
 }
+
+fn session(id: &str, orchestrator: &str) -> Value {
+    let now = chrono::Utc::now();
+    json!({
+        "session_id": id, "orchestrator": orchestrator, "worker": "victim-worker",
+        "status": "active", "created_at": now, "updated_at": now,
+    })
+}
+
+#[tokio::test]
+async fn api_sessions_cannot_claim_wave_task_session_ids() {
+    // Regression: any agent could create session "<wave>--<task>" as its own
+    // orchestrator before the orchestrator dispatched that task. The
+    // orchestrator keeps an existing record, the worker then saved the task's
+    // backend_ctx into the squatter's record, and the squatter (as the
+    // record's owner) could resume the task's conversation after a restart.
+    let s = storage().await;
+    for id in ["w1--t2", "a--b", "a.b", "a b", "", &"x".repeat(129)] {
+        let r = call(&s, "mallory", "session.create", session(id, "mallory")).await;
+        assert!(!r.ok, "session id {id:?} accepted");
+        // (SurrealDB refuses an empty record id outright.)
+        assert!(s.get_session(id).await.ok().flatten().is_none());
+    }
+    let r = call(&s, "mallory", "session.create", session("s-1_a", "mallory")).await;
+    assert!(r.ok, "{:?}", r.error);
+}
