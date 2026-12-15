@@ -47,8 +47,12 @@ overlap, duplicate task ids, unknown dependencies, and **dependency cycles**
 create time; repeated dependencies like `["root","root"]` count once).
 
 Wave and task ids must each be **one NATS token**: non-empty, at most 128
-bytes, printable ASCII without whitespace, `.`, `*`, `>`, and without `--`
-(the separator in task session ids, see below). A wave that is already
+bytes, printable ASCII without whitespace, `.`, `*`, `>` or `:`, without
+`--` (the separator in task session ids, see below), and not starting or
+ending with `-`. Those rules keep `<wave_id>--<task_id>` session ids and the
+`<wave_id>:<task_id>` storage keys unambiguous: no two (wave, task) pairs
+share one. A wave may have at most 1000 tasks, a task at most 1024 write
+scopes of at most 1024 bytes each, and overlap is checked in linear time. A wave that is already
 `running` or terminal can't be re-created. `tasks` may be omitted for a wave-only create; the legacy form
 (bare `WaveRecord` as `params`) still works.
 

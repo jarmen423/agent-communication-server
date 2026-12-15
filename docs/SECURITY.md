@@ -229,6 +229,21 @@ The router enforces the following in every mode:
   `meta.to` is treated as the DM to `<id>` it is (so it is stored and scoped
   as private, not public). Legacy register/presence payload identities are
   validated too.
+- **The subject decides the destination, and it is always literal.** On
+  legacy `hub.send.<channel>` subjects too, `meta.channel` is taken from the
+  subject. Only `hub.pub.<id>.<channel>` and `hub.send.<channel>` are
+  routed. Every destination must be a literal subject of at most 1024 bytes:
+  non-empty tokens of printable ASCII without `*` or `>`
+  (`subjects::is_literal_subject`); anything else (a wildcard, control
+  byte or non-ASCII channel token, an over-long subject) is dropped and
+  counted in `nats_hub_router_invalid_subject_dropped_total`. Identities are
+  capped at 128 bytes, so no sender can make hub-server publish a protocol
+  line longer than NATS's `max_control_line` (nats-server closes the
+  connection that does, and that connection is hub-server's).
+- **The router dates every envelope.** `meta.timestamp` is set to the
+  router's clock when it routes, like `meta.from` and `meta.origin`, so a
+  sender can't pin rows to the top of history or stall history paging with
+  identical timestamps.
 
 The router and query API add the rest when `hub-server` runs with
 `--require-bound-identity` or `--api-admin`:
@@ -256,12 +271,16 @@ The router and query API add the rest when `hub-server` runs with
   (repeatable) or `NATS_HUB_API_ADMINS`; they bypass write checks and read
   scoping.
   - `wave.create`: the new wave's `orchestrator` must be the caller, and an
-    existing wave with that id must already be the caller's.
+    existing wave with that id must already be the caller's. The caller's
+    `metadata.dispatch_ids` is dropped: only the orchestrator records which
+    envelope it cancels a task by.
   - `wave.create_task` / `spawn` / `cancel` / `update_status`: the caller must
     orchestrate the wave.
   - `wave.update_task_status`: the wave's orchestrator, or the task's worker.
   - `session.create`: the new session's `orchestrator` must be the caller, and
-    an existing session with that id must already be the caller's.
+    an existing session with that id must already be the caller's. The id
+    must be `[A-Za-z0-9_-]{1,128}` without `--`: `<wave>--<task>` ids belong
+    to wave tasks, which only the orchestrator creates.
   - `session.update_status` / `set_backend_ctx`: the session's orchestrator or
     worker.
   - Any other write op is admin-only. Implemented in
