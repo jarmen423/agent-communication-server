@@ -111,9 +111,12 @@ def test_limits_validation_and_env():
                               "MCP_REMOTE_TOTAL_STREAMS": "0", "UNRELATED": "x"})
     assert (limits.identity_rate, limits.identity_burst, limits.total_streams) == (2.5, 7, 0)
     assert limits.ip_rate == Limits().ip_rate
+    slow = Limits.from_env({"MCP_REMOTE_ANON_STREAMS": "5", "MCP_REMOTE_WRITE_TIMEOUT_SECS": "2.5"})
+    assert (slow.anon_streams, slow.write_timeout_secs) == (5, 2.5)
+    assert (Limits().anon_streams, Limits().write_timeout_secs) == (64, 30.0)
     for bad in ({"identity_rate": -1}, {"identity_rate": float("nan")},
                 {"identity_rate": 1, "identity_burst": 0}, {"max_body_bytes": -5},
-                {"max_keys": 0}):
+                {"max_keys": 0}, {"write_timeout_secs": float("inf")}, {"anon_streams": -1}):
         with pytest.raises(ValueError):
             Limits(**bad)
     with pytest.raises(ValueError, match="MCP_REMOTE_IP_RATE"):

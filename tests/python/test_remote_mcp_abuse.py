@@ -287,7 +287,8 @@ def test_limits_can_be_turned_off():
     async def go():
         app, issuer = make_app(identity_rate=0, identity_burst=0, ip_rate=0, ip_burst=0,
                                identity_streams=0, ip_streams=0, total_streams=0,
-                               max_body_bytes=0, max_stream_secs=0, body_timeout_secs=0)
+                               anon_streams=0, max_body_bytes=0, max_stream_secs=0,
+                               body_timeout_secs=0, write_timeout_secs=0)
         async with app.router.lifespan_context(app), client(app, mint(issuer)) as http:
             codes = await asyncio.gather(*(http.post("/mcp", json=call(), headers=ACCEPT)
                                            for _ in range(150)))

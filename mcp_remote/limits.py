@@ -7,7 +7,9 @@ these to HTTP requests.
 A caller is the **identity** of a verified access token (``tenant/identity``)
 or, when there is none, the **client IP**. Chat platforms send every user's
 calls from a few shared addresses, so an authenticated request is never
-limited by its IP.
+limited by its IP. Requests in flight are counted in two separate pools,
+one for verified identities and one for everybody else, so anonymous
+clients can never take the slots that signed-in users need.
 
 Everything is per process. Replicas share no state, so behind a load
 balancer the effective limit is at most ``replicas x limit`` (see
@@ -38,9 +40,11 @@ class Limits:
     max_body_bytes: int = 2 * 1024 * 1024  # one request body
     identity_streams: int = 16  # requests/SSE streams in flight per identity
     ip_streams: int = 8  # the same, per client IP without a verified identity
-    total_streams: int = 1024  # in flight in this process, all callers
+    total_streams: int = 1024  # in flight in this process, all verified identities
+    anon_streams: int = 64  # in flight in this process, all callers without one
     max_stream_secs: float = 600.0  # longest one request/stream may stay open
     body_timeout_secs: float = 30.0  # longest a client may take to send a body
+    write_timeout_secs: float = 30.0  # longest one response write may wait on the client
     max_keys: int = 100_000  # callers tracked per token-bucket table
 
     def __post_init__(self) -> None:

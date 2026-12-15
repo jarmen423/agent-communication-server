@@ -7,9 +7,10 @@ Two ASGI layers share one :class:`GuardState`:
   ``Retry-After`` when there is none), refuses a declared body over the cap
   (``413``), admits the request against the caller's and the process's
   stream caps (``429`` / ``503``), closes a stream that outlives
-  ``max_stream_secs``, and audits authentication failures: a credential
-  that was offered and refused, whatever then happens to the request, and
-  the ``401``/``403`` the auth layer sends.
+  ``max_stream_secs`` or whose client stops reading, and audits
+  authentication failures: a credential that was offered and refused,
+  whatever then happens to the request, and the ``401``/``403`` the auth
+  layer sends.
 - :class:`BodyLimit` wraps only the MCP endpoint, behind the auth check, so
   an unauthenticated client's body is never read. It buffers the body up to
   the cap before the SDK sees the request, which also covers chunked bodies
@@ -18,15 +19,29 @@ Two ASGI layers share one :class:`GuardState`:
 The caller is the token's ``tenant/identity`` when the token verified,
 otherwise the client IP (``limits.client_ip``). An identity is only ever
 taken from a verified token, so nobody can spend another identity's budget.
+
+No client can keep a slot by not reading what it is sent:
+
+- Verified identities and anonymous callers are counted against separate
+  process caps (``total_streams`` and ``anon_streams``), so anonymous traffic
+  can never make the endpoint answer a signed-in user ``503``.
+- Every response to an anonymous caller ends its connection
+  (``Connection: close``). A client can't pipeline requests behind answers it
+  never reads until a write blocks.
+- Every write waits at most ``write_timeout_secs`` for the client, including
+  the end of a stream at ``max_stream_secs``. When a client stops reading,
+  its request is cancelled and its slot freed.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from typing import Any
 
 import anyio
+import anyio.lowlevel
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -49,9 +64,13 @@ class GuardState:
         self.identity_rate = RateLimiter(limits.identity_rate, limits.identity_burst,
                                          max_keys=limits.max_keys)
         self.ip_rate = RateLimiter(limits.ip_rate, limits.ip_burst, max_keys=limits.max_keys)
-        self.streams = StreamGate(limits.total_streams)
-        metrics.gauge("mcp_remote_active_streams",
-                      "Requests and SSE streams in flight.", lambda: self.streams.active)
+        self.streams = StreamGate(limits.total_streams)  # verified identities
+        self.anon_streams = StreamGate(limits.anon_streams)  # everybody else
+        metrics.gauge("mcp_remote_active_streams", "Requests and SSE streams in flight.",
+                      lambda: self.streams.active + self.anon_streams.active)
+        metrics.gauge("mcp_remote_active_anonymous_streams",
+                      "Of those, requests from callers without a verified identity.",
+                      lambda: self.anon_streams.active)
         metrics.gauge("mcp_remote_rate_limit_identities",
                       "Identities with a tracked token bucket.", lambda: len(self.identity_rate))
         metrics.gauge("mcp_remote_rate_limit_ips",
@@ -79,17 +98,44 @@ def caller_of(scope: Scope) -> Caller:
     return Caller("ip", f"ip:{ip}", fields)
 
 
+async def write(send: Send, message: Message, timeout: float) -> bool:
+    """Send one ASGI message. ``False`` when the client didn't take it within
+    ``timeout`` seconds (``0``: wait as long as it takes)."""
+    if not timeout:
+        await send(message)
+        return True
+    with anyio.move_on_after(timeout) as waited:
+        await send(message)
+    return not waited.cancelled_caught
+
+
 async def refuse(send: Send, status: int, error: str, description: str,
-                 retry_secs: int | None = None) -> None:
-    """A small JSON error response, with ``Retry-After`` when given."""
+                 retry_secs: int | None = None, *, timeout: float = 0.0) -> bool:
+    """A small JSON error response, with ``Retry-After`` when given. ``False``
+    when the client stopped reading (``timeout`` as for :func:`write`)."""
     body = json.dumps({"error": error, "error_description": description}).encode()
     headers = [(b"content-type", b"application/json"),
                (b"content-length", str(len(body)).encode()),
                (b"cache-control", b"no-store")]
     if retry_secs is not None:
         headers.append((b"retry-after", str(retry_secs).encode()))
-    await send({"type": "http.response.start", "status": status, "headers": headers})
-    await send({"type": "http.response.body", "body": body})
+    return (await write(send, {"type": "http.response.start", "status": status,
+                               "headers": headers}, timeout)
+            and await write(send, {"type": "http.response.body", "body": body}, timeout))
+
+
+def close_after(send: Send) -> Send:
+    """``send`` with ``Connection: close`` on the response, so the server ends
+    the connection once it is written and reads no request pipelined behind it."""
+
+    async def closing(message: Message) -> None:
+        if message["type"] == "http.response.start":
+            headers = [(name, value) for name, value in message.get("headers", ())
+                       if name.lower() != b"connection"]
+            message = {**message, "headers": [*headers, (b"connection", b"close")]}
+        await send(message)
+
+    return closing
 
 
 def _declared_length(scope: Scope) -> int | None:
@@ -115,6 +161,9 @@ class AbuseGuard:
             return
         st, who = self.state, caller_of(scope)
         limits = st.limits
+        anonymous = who.kind == "ip"
+        if anonymous:
+            send = close_after(send)
         # A credential that was offered and refused is recorded here, before
         # any limit can turn the request away. A request with no credential
         # is only a failure if it is answered 401 (see _serve).
@@ -129,9 +178,10 @@ class AbuseGuard:
             st.audit.emit(event, reason, status=status, retry_after=retry_secs,
                           **who.fields, **extra)
             st.metrics.requests[status] += 1
-            await refuse(send, status, error, description, retry_secs)
+            await refuse(send, status, error, description, retry_secs,
+                         timeout=limits.write_timeout_secs)
 
-        limiter = st.identity_rate if who.kind == "identity" else st.ip_rate
+        limiter = st.ip_rate if anonymous else st.identity_rate
         wait = limiter.take(who.key)
         if wait > 0:
             await deny(429, "rate_limited", f"{who.kind}_rate", "rate_limited",
@@ -146,51 +196,66 @@ class AbuseGuard:
                        size=declared, limit=limits.max_body_bytes)
             return
 
-        per_caller = limits.identity_streams if who.kind == "identity" else limits.ip_streams
-        full = st.streams.enter(who.key, per_caller)
+        # Anonymous callers have their own pool: they can't fill the one
+        # signed-in users are served from.
+        if anonymous:
+            gate, per_caller, overall = st.anon_streams, limits.ip_streams, "anon_streams"
+        else:
+            gate, per_caller, overall = st.streams, limits.identity_streams, "total_streams"
+        full = gate.enter(who.key, per_caller)
         if full == "caller":
             await deny(429, "rate_limited", f"{who.kind}_streams", "too_many_streams",
                        "Too many requests in flight; wait for one to finish.",
                        STREAM_RETRY_SECS, limit=per_caller)
             return
         if full == "total":
-            await deny(503, "rate_limited", "total_streams", "overloaded",
+            await deny(503, "rate_limited", overall, "overloaded",
                        "The endpoint is at its stream limit; retry shortly.",
-                       STREAM_RETRY_SECS, limit=limits.total_streams)
+                       STREAM_RETRY_SECS, limit=gate.total)
             return
         try:
             await self._serve(scope, receive, send, who,
                               None if offered else failure or "rejected")
         finally:
-            st.streams.leave(who.key)
+            gate.leave(who.key)
 
     async def _serve(self, scope: Scope, receive: Receive, send: Send, who: Caller,
                      unaudited: str | None) -> None:
         """Run the app. ``unaudited`` is the reason to record if the auth
         layer answers 401, or None when the failure is already recorded."""
-        st = self.state
-        status, finished = 0, False
+        st, limits = self.state, self.state.limits
+        status, finished, stalled = 0, False, False
 
         async def tracking_send(message: Message) -> None:
-            nonlocal status, finished
+            nonlocal status, finished, stalled
+            if not await write(send, message, limits.write_timeout_secs):
+                # The client stopped reading. End the request, which frees
+                # its slot; nothing more is written to this connection.
+                stalled = True
+                lifetime.cancel()
+                await anyio.lowlevel.checkpoint()  # delivers the cancellation
+                return
             if message["type"] == "http.response.start":
                 status = message["status"]
             elif message["type"] == "http.response.body" and not message.get("more_body"):
                 finished = True
-            await send(message)
 
         try:
-            deadline = st.limits.max_stream_secs or float("inf")
-            with anyio.move_on_after(deadline) as lifetime:
+            with anyio.move_on_after(limits.max_stream_secs or math.inf) as lifetime:
                 await self.app(scope, receive, tracking_send)
-            if lifetime.cancelled_caught:
+            if stalled:
+                st.audit.emit("stream_closed", "write_timeout", status=status or None,
+                              limit=limits.write_timeout_secs, **who.fields)
+            elif lifetime.cancelled_caught:
                 st.audit.emit("stream_closed", "max_stream_secs",
-                              limit=st.limits.max_stream_secs, **who.fields)
+                              limit=limits.max_stream_secs, **who.fields)
                 if not status:
-                    status = 504
-                    await refuse(send, 504, "timeout", "The request took too long.")
-                elif not finished:  # end the open stream cleanly
-                    await send({"type": "http.response.body", "body": b"", "more_body": False})
+                    if await refuse(send, 504, "timeout", "The request took too long.",
+                                    timeout=limits.write_timeout_secs):
+                        status = 504
+                elif not finished:  # end the open stream cleanly, if it is read
+                    await write(send, {"type": "http.response.body", "body": b"",
+                                       "more_body": False}, limits.write_timeout_secs)
         except Exception:
             status = status or 500  # Starlette's error handler answers for us
             raise
@@ -203,7 +268,10 @@ class AbuseGuard:
 
 
 class BodyLimit:
-    """Buffer a request body up to the cap, then hand it to ``app``."""
+    """Buffer a request body up to the cap, then hand it to ``app``.
+
+    It runs inside :class:`AbuseGuard`, whose ``send`` already bounds every
+    write, so its own refusals don't add a deadline."""
 
     def __init__(self, app: ASGIApp, *, state: GuardState) -> None:
         self.app = app

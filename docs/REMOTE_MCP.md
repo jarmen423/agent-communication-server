@@ -211,8 +211,10 @@ somebody else's budget.
 | Time to send a body | `--body-timeout-secs` | `BODY_TIMEOUT_SECS` | 30 s | `408` |
 | Requests/SSE streams in flight per identity | `--max-streams` | `IDENTITY_STREAMS` | 16 | `429` + `Retry-After: 1` |
 | The same per client IP with no identity | `--ip-max-streams` | `IP_STREAMS` | 8 | `429` + `Retry-After: 1` |
-| In flight in the process | `--max-total-streams` | `TOTAL_STREAMS` | 1024 | `503` + `Retry-After: 1` |
+| In flight in the process, all identities | `--max-total-streams` | `TOTAL_STREAMS` | 1024 | `503` + `Retry-After: 1` |
+| In flight in the process, all callers with no identity | `--max-anon-streams` | `ANON_STREAMS` | 64 | `503` + `Retry-After: 1` |
 | How long one request or stream stays open | `--max-stream-secs` | `MAX_STREAM_SECS` | 600 s | the stream is ended |
+| How long one write waits for a client that doesn't read | `--write-timeout-secs` | `WRITE_TIMEOUT_SECS` | 30 s | the request is cancelled, its slot freed |
 
 A flag wins over its variable, and `0` turns a limit off. A `429`, `413`,
 `408` or `503` from the guard has a small JSON body
@@ -231,6 +233,16 @@ A flag wins over its variable, and `0` turns a limit off. A `429`, `413`,
   for a wait), and a `GET` opens an SSE stream that stays open. The caps
   bound how many one caller, and all callers together, can hold. A stream
   older than `--max-stream-secs` is ended, which frees its slot.
+- **Clients that don't read.** No client keeps a slot by not reading its
+  answers. Requests without a verified identity have their own pool
+  (`--max-anon-streams`), so they can never make the endpoint answer a
+  signed-in user `503`. Every answer to such a request closes its
+  connection (`Connection: close`), so a client can't pipeline requests
+  behind answers it never reads. Every write, the one that ends a stream at
+  `--max-stream-secs` included, waits at most `--write-timeout-secs` for
+  the client; then the request is cancelled and its slot freed, and the
+  connection serves nothing more (`stream_closed`/`write_timeout` in the
+  audit log).
 - **Client IP.** The address is the peer's, or the one `X-Forwarded-For`
   names when the peer is a trusted proxy (`--forwarded-allow-ips`, default
   loopback). Behind a tunnel or load balancer on another host, set it to

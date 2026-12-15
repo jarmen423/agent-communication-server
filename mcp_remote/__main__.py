@@ -41,9 +41,13 @@ LIMIT_FLAGS = {
     "--max-body-bytes": ("max_body_bytes", "largest request body"),
     "--max-streams": ("identity_streams", "requests/SSE streams in flight per identity"),
     "--ip-max-streams": ("ip_streams", "requests in flight per client IP with no identity"),
-    "--max-total-streams": ("total_streams", "requests/SSE streams in flight, all callers"),
+    "--max-total-streams": ("total_streams",
+                            "requests/SSE streams in flight, all verified identities"),
+    "--max-anon-streams": ("anon_streams", "requests in flight, all callers with no identity"),
     "--max-stream-secs": ("max_stream_secs", "longest one request/stream may stay open"),
     "--body-timeout-secs": ("body_timeout_secs", "longest a client may take to send a body"),
+    "--write-timeout-secs": ("write_timeout_secs",
+                             "longest one response write may wait for the client to read"),
 }
 
 
@@ -120,7 +124,8 @@ def main(argv: list[str] | None = None) -> None:
           f"NATS {args.nats_url})", file=sys.stderr)
     print(f"[mcp-remote] limits: identity {lim.identity_rate:g}/s burst {lim.identity_burst}, "
           f"ip {lim.ip_rate:g}/s burst {lim.ip_burst}, body {lim.max_body_bytes} B, streams "
-          f"{lim.identity_streams}/identity {lim.ip_streams}/ip {lim.total_streams} total; "
+          f"{lim.identity_streams}/identity {lim.ip_streams}/ip {lim.total_streams} identities "
+          f"{lim.anon_streams} anonymous, write timeout {lim.write_timeout_secs:g}s; "
           f"audit log: {args.audit_log}; metrics: {args.metrics_addr or 'off'}",
           file=sys.stderr)
     # uvicorn stops gracefully on SIGTERM, then raises the signal again for

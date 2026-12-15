@@ -48,11 +48,12 @@ CATALOG: dict[str, tuple[str, ...]] = {
         "wrong_issuer", "invalid_claims", "invalid_identity", "insufficient_scope",
         "rejected"),
     "rate_limited": (
-        "identity_rate", "ip_rate", "identity_streams", "ip_streams", "total_streams"),
+        "identity_rate", "ip_rate", "identity_streams", "ip_streams", "total_streams",
+        "anon_streams"),
     "payload_rejected": ("content_length", "body_stream", "body_timeout"),
     "acl_denied": ("identity_override", "credentials_refused", "nats_permission"),
     "message_dropped": ("undecodable_inbox",),
-    "stream_closed": ("max_stream_secs",),
+    "stream_closed": ("max_stream_secs", "write_timeout"),
     "agent_joined": ("connected",),
     "agent_left": ("idle", "evicted", "shutdown"),
 }

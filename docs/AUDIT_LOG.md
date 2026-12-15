@@ -151,7 +151,8 @@ Counter: `mcp_remote_security_events_total{event,reason}`, served by
 | | `rejected` | the MCP SDK refused a token the verifier accepted |
 | `rate_limited` | `identity_rate`, `ip_rate` | over the token bucket, answered `429` |
 | | `identity_streams`, `ip_streams` | too many requests in flight for this caller, answered `429` |
-| | `total_streams` | the process is at its stream limit, answered `503` |
+| | `total_streams` | the process is at its stream limit for identities, answered `503` |
+| | `anon_streams` | the process is at its limit for requests without an identity, answered `503`. Signed-in users are not affected |
 | `payload_rejected` | `content_length`, `body_stream` | the body is over `--max-body-bytes`, answered `413` |
 | | `body_timeout` | the body took longer than `--body-timeout-secs`, answered `408` |
 | `acl_denied` | `identity_override` | a tool call named another identity in `from` |
@@ -159,6 +160,7 @@ Counter: `mcp_remote_security_events_total{event,reason}`, served by
 | | `nats_permission` | `nats-server` denied a publish or subscribe of this identity |
 | `message_dropped` | `undecodable_inbox` | an undecodable DM was acknowledged without being shown |
 | `stream_closed` | `max_stream_secs` | a request or stream was open longer than `--max-stream-secs` |
+| | `write_timeout` | the client took nothing for `--write-timeout-secs`: the request was cancelled and its slot freed |
 | `agent_joined` | `connected` | the endpoint opened this identity's NATS connection |
 | `agent_left` | `idle`, `evicted`, `shutdown` | it closed it: unused for 10 minutes, over the connection cap, or the process is stopping |
 
@@ -173,7 +175,7 @@ The limits themselves are in [`REMOTE_MCP.md`](REMOTE_MCP.md#abuse-limits).
 | | Flag | Serves |
 |---|---|---|
 | `hub-server` | `--metrics-addr HOST:PORT` | the router's counters and `nats_hub_security_events_total`, `nats_hub_agents_online`, `nats_hub_audit_suppressed_total`, `nats_hub_audit_dropped_total` |
-| `mcp_remote` | `--metrics-addr HOST:PORT` | `mcp_remote_security_events_total`, `mcp_remote_http_requests_total{code}`, `mcp_remote_tool_calls_total{tool,outcome}`, `mcp_remote_active_streams`, `mcp_remote_rate_limit_identities`, `mcp_remote_rate_limit_ips`, `mcp_remote_identity_connections`, and the two audit counters |
+| `mcp_remote` | `--metrics-addr HOST:PORT` | `mcp_remote_security_events_total`, `mcp_remote_http_requests_total{code}`, `mcp_remote_tool_calls_total{tool,outcome}`, `mcp_remote_active_streams`, `mcp_remote_active_anonymous_streams`, `mcp_remote_rate_limit_identities`, `mcp_remote_rate_limit_ips`, `mcp_remote_identity_connections`, and the two audit counters |
 
 Neither endpoint has authentication, like any Prometheus target. Bind them
 to loopback or a private interface; `mcp_remote` serves metrics on their own
@@ -192,6 +194,9 @@ sum(rate(nats_hub_security_events_total{event="auth_failure",reason=~"ws_token|w
 # A caller is being throttled, or the endpoint is full.
 sum(rate(mcp_remote_security_events_total{event="rate_limited"}[5m])) by (reason) > 5
 increase(mcp_remote_security_events_total{event="rate_limited",reason="total_streams"}[5m]) > 0
+
+# Clients are holding answers they don't read.
+sum(rate(mcp_remote_security_events_total{event="stream_closed",reason="write_timeout"}[5m])) > 0.1
 
 # History is being lost (routing is not).
 increase(nats_hub_security_events_total{event="message_dropped",reason=~"mirror_overflow|mirror_write_failed"}[10m]) > 0
