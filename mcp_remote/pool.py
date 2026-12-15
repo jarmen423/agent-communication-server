@@ -10,7 +10,9 @@ plane, which returns a user JWT signed for that identity.
 
 Everything here is a cache. Losing it (restart, another replica) costs one
 credential request and one connect; no answer depends on it. Idle
-connections are drained after ``idle_secs``.
+connections are drained after ``idle_secs``. No connection ever uses a
+credential from the process environment (``NATS_*``): each one is the
+identity of the token that asked for it.
 
 With an ``audit`` log the pool records each identity's first connection
 (``agent_joined``), its removal (``agent_left``), a control-plane refusal of
@@ -150,9 +152,13 @@ class NatsPool:
             finally:
                 kp.wipe()
 
+        # env_auth=False: only this identity's JWT and nkey. A credential in
+        # the process environment (NATS_CREDENTIALS_FILE, NATS_TOKEN, …, e.g.
+        # when run under `acs exec`) would otherwise be sent instead, and
+        # every remote user would act as that one identity.
         nc = await nats_connect.connect_nats(
             self.nats_url, identity=identity, name=f"mcp-remote:{identity}",
-            user_jwt_cb=jwt_cb, signature_cb=sig_cb, error_cb=error_cb,
+            env_auth=False, user_jwt_cb=jwt_cb, signature_cb=sig_cb, error_cb=error_cb,
             connect_timeout=5.0, max_reconnect_attempts=2, reconnect_time_wait=0.5)
         # Fail fast on the first connect (above), then ride out NATS restarts.
         nc.options["max_reconnect_attempts"] = -1

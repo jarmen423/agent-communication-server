@@ -257,6 +257,13 @@ A flag wins over its variable, and `0` turns a limit off. A `429`, `413`,
 - **Memory.** Each bucket table tracks at most 100 000 callers
   (`MCP_REMOTE_MAX_KEYS`); the least recently seen is forgotten first.
 
+**NATS identity.** Each tool call runs on a NATS connection of the token's
+own identity, made with that identity's JWT and nkey. The endpoint never
+uses a credential from its environment (`NATS_CREDENTIALS_FILE`,
+`NATS_TOKEN`, `NATS_USER`/`NATS_PASSWORD`, `NATS_NKEYS_SEED`), so running
+it under `acs exec` can't make every remote user act as one identity. TLS
+settings (`NATS_CA_FILE`, …) still come from the environment.
+
 **Per process.** Replicas share no state, so with N replicas behind a load
 balancer a caller can get up to N times each limit. Divide the limits by
 the number of replicas, or hash on the `Authorization` header at the load

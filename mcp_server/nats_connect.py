@@ -231,6 +231,7 @@ async def connect_nats(
     nkeys_seed: Optional[str] = None,
     name: Optional[str] = None,
     identity: Optional[str] = None,
+    env_auth: bool = True,
     **extra: Any,
 ) -> Client:
     """Connect to NATS with auth + TLS resolved from kwargs/env.
@@ -239,6 +240,12 @@ async def connect_nats(
     NATS_CA_FILE, NATS_CERT_FILE, NATS_KEY_FILE, NATS_CREDENTIALS_FILE,
     NATS_NKEYS_SEED, NATS_TLS_INSECURE (1/true/yes), NATS_NAME.
 
+    ``env_auth=False`` takes no credential from the environment: no token,
+    user, password, credentials file or nkey seed, only the ones passed in
+    (TLS settings still come from it). A caller that authenticates each
+    connection itself, like the remote MCP endpoint with one identity's JWT
+    callbacks, must never fall back to the identity the process runs as.
+
     ``identity`` (or, failing that, the NATS user, ``name`` or
     ``NATS_HUB_IDENTITY``) picks the reply inbox prefix ``_INBOX.<identity>``
     (see ``inbox_prefix_for``); an explicit ``inbox_prefix=`` in ``extra``
@@ -246,14 +253,15 @@ async def connect_nats(
 
     Returns a connected nats.aio.client.Client.
     """
-    token = _first(token, "NATS_TOKEN")
-    user = _first(user, "NATS_USER")
-    password = _first(password, "NATS_PASSWORD")
+    secret = _first if env_auth else (lambda explicit, _env_name: explicit)
+    token = secret(token, "NATS_TOKEN")
+    user = secret(user, "NATS_USER")
+    password = secret(password, "NATS_PASSWORD")
     ca_file = _first(ca_file, "NATS_CA_FILE")
     cert_file = _first(cert_file, "NATS_CERT_FILE")
     key_file = _first(key_file, "NATS_KEY_FILE")
-    credentials_file = _first(credentials_file, "NATS_CREDENTIALS_FILE")
-    nkeys_seed = _first(nkeys_seed, "NATS_NKEYS_SEED")
+    credentials_file = secret(credentials_file, "NATS_CREDENTIALS_FILE")
+    nkeys_seed = secret(nkeys_seed, "NATS_NKEYS_SEED")
     tls_insecure = bool(
         tls_insecure
         or _env("NATS_TLS_INSECURE") in ("1", "true", "yes", "TRUE", "YES")
