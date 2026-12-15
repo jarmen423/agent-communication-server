@@ -297,6 +297,7 @@ pub async fn login(
         agents: BTreeMap::new(),
     };
     crate::tenants::validate(&state.tenant)?;
+    crate::exec::check_nats_url(&state.nats_url)?;
     accept(root, &mut state, &value)?;
     let d = crate::tenants::device(root)?;
     let ts = d["tenants"].as_array().context("missing tenants")?;

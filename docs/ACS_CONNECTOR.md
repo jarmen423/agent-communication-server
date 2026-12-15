@@ -128,7 +128,10 @@ operation and daemon locks serialize refresh-token rotation and identity edits.
 `device.json` holds the server, device id/name and access-token cache. A single
 refresh token remains keyed by `ACS_HOME`, so upgrading retains the login.
 `current` stores the default tenant. `tenants/<tenant>/state.json` holds its
-NATS URL and identities. Tenant slugs must match `[A-Za-z0-9_-]{1,64}`.
+NATS URL and identities. Tenant slugs must match `[A-Za-z0-9_-]{1,64}`. `acs
+login` refuses a NATS URL that isn't one plain `nats`, `tls`, `ws` or `wss` URL
+with a host, in letters, digits and `:/.-_[]%?=&~`: it ends up in every
+identity's environment and in `acs env` output that shells evaluate.
 
 On upgrade, the old `state.json` and credentials are staged in `.migrate-<pid>`
 and renamed into place, with `device.json` committed last. `state.json.bak`

@@ -17,28 +17,33 @@ fn acs(home: &Path, args: &[&str]) -> Output {
 /// A logged-in device without a control plane: `me` is current, `old` lapsed.
 fn device() -> tempfile::TempDir {
     let root = tempfile::tempdir().unwrap();
+    device_at(root.path(), "wss://nats.example:443");
+    root
+}
+
+/// The state of `device()`, written to `home` with this tenant NATS URL.
+fn device_at(home: &Path, nats_url: &str) {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs();
     let state = serde_json::json!({
         "server": "https://acs.example", "tenant": "T", "device": "d",
-        "nats_url": "wss://nats.example:443", "access_token": "token-must-not-print",
+        "nats_url": nats_url, "access_token": "token-must-not-print",
         "access_expires_at": 0, "agents": {
             "me": {"role": "orchestrator", "public_key": "U1", "expires_at": now + 23 * 3600 + 60},
             "old": {"role": "worker", "public_key": "U2", "expires_at": now - 600}}});
-    std::fs::create_dir_all(root.path().join("tenants/T")).unwrap();
+    std::fs::create_dir_all(home.join("tenants/T")).unwrap();
     std::fs::write(
-        root.path().join("tenants/T/state.json"),
+        home.join("tenants/T/state.json"),
         serde_json::json!({"nats_url":state["nats_url"], "agents":state["agents"]}).to_string(),
     )
     .unwrap();
     let mut device = state;
     device.as_object_mut().unwrap().remove("agents");
     device["tenants"] = serde_json::json!([{"tenant":"T","personal":true}]);
-    std::fs::write(root.path().join("device.json"), device.to_string()).unwrap();
-    std::fs::write(root.path().join("current"), "T").unwrap();
-    root
+    std::fs::write(home.join("device.json"), device.to_string()).unwrap();
+    std::fs::write(home.join("current"), "T").unwrap();
 }
 
 /// Where `acs` says an identity's credential file is. `acs` prints a Windows
@@ -165,6 +170,117 @@ fn env_writes_powershell_on_request() {
     assert!(!script.contains("export "));
     let bad = acs(root.path(), &["env", "--shell", "fish", "me"]);
     assert!(!bad.status.success());
+}
+
+/// The value of a PowerShell expression made of `'…'` strings (`''` for a
+/// quote) and `[char]0xNNNN`, joined by ` + `: the only forms `acs env`
+/// writes. `None` for anything else.
+fn powershell_value(expr: &str) -> Option<String> {
+    let mut units = Vec::new();
+    for term in expr.split(" + ") {
+        if let Some(hex) = term.strip_prefix("[char]0x") {
+            units.push(u16::from_str_radix(hex, 16).ok()?);
+        } else {
+            let inner = term.strip_prefix('\'')?.strip_suffix('\'')?;
+            if inner.replace("''", "").contains('\'') {
+                return None; // a lone quote would end the string
+            }
+            units.extend(inner.replace("''", "'").encode_utf16());
+        }
+    }
+    String::from_utf16(&units).ok()
+}
+
+/// A hostile control plane's NATS URL and a profile path with typographic
+/// quotes (`O’Brien`): `acs env` hands both over as plain values. Its
+/// PowerShell output is ASCII, so the console code page can't garble it;
+/// on Windows a real PowerShell runs it the documented way.
+#[test]
+fn env_values_with_typographic_quotes_cannot_break_out_of_either_shell() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root
+        .path()
+        .join("O\u{2019}Brien \u{2018}x\u{2019} \u{201A}y\u{201B}");
+    let marker = root.path().join("pwned");
+    let url = format!(
+        "wss://h\u{2019}; New-Item -ItemType File -Path '{}'; \u{2019}",
+        marker.display()
+    );
+    std::fs::create_dir(&home).unwrap();
+    device_at(&home, &url);
+    let creds = creds_path(&home, "me");
+
+    let out = acs(&home, &["env", "--shell", "powershell", "me"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let script = String::from_utf8(out.stdout).unwrap();
+    assert!(script.is_ascii(), "{script}");
+    let value = |name: &str| {
+        let prefix = format!("$env:{name} = ");
+        let line = script.lines().find_map(|l| l.strip_prefix(prefix.as_str()));
+        powershell_value(line.unwrap_or_else(|| panic!("no {name} in {script}")))
+    };
+    assert_eq!(value("NATS_URL").as_deref(), Some(url.as_str()), "{script}");
+    assert_eq!(
+        value("NATS_CREDENTIALS_FILE"),
+        Some(creds.clone()),
+        "{script}"
+    );
+    for q in ["0x2018", "0x2019", "0x201A", "0x201B"] {
+        assert!(
+            script.contains(&format!("[char]{q}")),
+            "{q} missing from {script}"
+        );
+    }
+
+    #[cfg(unix)]
+    {
+        // POSIX shells give the typographic quotes no meaning at all.
+        let posix = acs(&home, &["env", "--shell", "posix", "me"]);
+        let script = String::from_utf8(posix.stdout).unwrap();
+        let shell = Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                "{script}\nprintf '%s|%s' \"$NATS_URL\" \"$NATS_CREDENTIALS_FILE\""
+            ))
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(shell.stdout).unwrap(),
+            format!("{url}|{creds}")
+        );
+    }
+    #[cfg(windows)]
+    {
+        use base64::Engine;
+        let b64 = |s: &str| base64::engine::general_purpose::STANDARD.encode(s);
+        let exe = env!("CARGO_BIN_EXE_acs").replace('\'', "''");
+        let check = format!(
+            "& '{exe}' env --shell powershell me | Out-String | Invoke-Expression; \
+             $utf8 = [Text.Encoding]::UTF8; \
+             if ($env:NATS_URL -ceq $utf8.GetString([Convert]::FromBase64String('{}'))) {{ 'url ok' }}; \
+             if ($env:NATS_CREDENTIALS_FILE -ceq $utf8.GetString([Convert]::FromBase64String('{}'))) {{ 'creds ok' }}",
+            b64(&url),
+            b64(&creds),
+        );
+        let ps = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &check])
+            .env("ACS_HOME", &home)
+            .env("ACS_NO_KEYRING", "1")
+            .env_remove("ACS_SERVER")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&ps.stdout);
+        assert!(
+            text.contains("url ok") && text.contains("creds ok"),
+            "{text}\n{}",
+            String::from_utf8_lossy(&ps.stderr)
+        );
+    }
+    assert!(!marker.exists(), "the URL's payload ran");
 }
 
 /// The daemon stops when asked through its stop file. That is how
