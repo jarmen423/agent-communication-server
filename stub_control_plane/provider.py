@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import time
 import uuid
 from urllib.parse import urlparse
@@ -46,7 +47,9 @@ from .store import Grant, Store
 from .tokens import TokenIssuer, opaque_token, token_hash
 
 CIMD_MAX_BYTES = 64 * 1024
+CIMD_TIMEOUT = 5.0  # seconds for the whole fetch, not per read
 CIMD_CACHE_SECS = 300
+CIMD_CACHE_MAX = 256  # any caller can make the stub fetch (and cache) new URLs
 PENDING_TTL = 600
 
 
@@ -110,16 +113,15 @@ class StubProvider:
         if not self.cfg.allow_http_cimd and not await _public_host(url):
             return None
         try:
-            async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as http:
-                resp = await http.get(url, headers={"Accept": "application/json"})
-            if resp.status_code != 200 or len(resp.content) > CIMD_MAX_BYTES:
+            body = await _fetch_cimd(url)
+            if body is None:
                 return None
-            doc = resp.json()
+            doc = json.loads(body)
             if not isinstance(doc, dict) or doc.get("client_id") != url:
                 return None
             meta = OAuthClientMetadata.model_validate(
                 {k: v for k, v in doc.items() if k != "client_id"})
-        except (httpx.HTTPError, ValueError, ValidationError):
+        except (httpx.HTTPError, ValueError, ValidationError, TimeoutError, asyncio.TimeoutError):
             return None
         # A metadata document can't carry a secret: public clients only.
         if meta.token_endpoint_auth_method not in (None, "none"):
@@ -131,8 +133,20 @@ class StubProvider:
         info = OAuthClientInformationFull(
             **{**meta.model_dump(), "token_endpoint_auth_method": "none"},
             client_id=url, client_id_issued_at=int(time.time()))
-        self._cimd[url] = (time.time() + CIMD_CACHE_SECS, info)
+        self._remember_cimd(url, info)
         return info
+
+    def _remember_cimd(self, url: str, info: OAuthClientInformationFull) -> None:
+        """Cache a document, keeping at most CIMD_CACHE_MAX: expired entries
+        go first, then the oldest."""
+        now = time.time()
+        self._cimd.pop(url, None)
+        if len(self._cimd) >= CIMD_CACHE_MAX:
+            for key in [k for k, (expires, _) in self._cimd.items() if expires <= now]:
+                del self._cimd[key]
+        while len(self._cimd) >= CIMD_CACHE_MAX:
+            del self._cimd[next(iter(self._cimd))]
+        self._cimd[url] = (now + CIMD_CACHE_SECS, info)
 
     # ── authorization + consent ──
 
@@ -215,10 +229,14 @@ class StubProvider:
                           refresh_token=refresh)
 
     def grant_active(self, grant: Grant | None) -> bool:
+        """Live while the identity record it was issued for is. A revoked
+        name may be registered again (by a device); that record isn't this
+        client's connector install, so it doesn't revive the grant."""
         if grant is None or grant.revoked:
             return False
         ident = self.store.identity(grant.tenant, grant.identity)
-        return ident is not None and not ident.revoked
+        return (ident is not None and not ident.revoked and ident.kind == "connector"
+                and ident.client_id == grant.client_id)
 
     async def load_refresh_token(self, client: OAuthClientInformationFull,
                                  refresh_token: str) -> StubRefresh | None:
@@ -269,6 +287,30 @@ class StubProvider:
             self.store.revoke_family(token.family)
         elif isinstance(token, StubAccess) and token.jti:
             self.revoked_jtis.add(token.jti)
+
+
+async def _fetch_cimd(url: str) -> bytes | None:
+    """GET a client metadata document: no redirects, CIMD_TIMEOUT for the
+    whole fetch (per-read timeouts let a slow trickle hold it open), and at
+    most CIMD_MAX_BYTES read. The body must come uncompressed: a compressed
+    one is refused, never inflated (a gzip bomb is small on the wire)."""
+    # wait_for, not asyncio.timeout(): the stub still supports Python 3.10.
+    return await asyncio.wait_for(_read_cimd(url), CIMD_TIMEOUT)
+
+
+async def _read_cimd(url: str) -> bytes | None:
+    async with httpx.AsyncClient(timeout=CIMD_TIMEOUT, follow_redirects=False) as http:
+        headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
+        async with http.stream("GET", url, headers=headers) as resp:
+            encoding = resp.headers.get("content-encoding", "").strip().lower()
+            if resp.status_code != 200 or encoding not in ("", "identity"):
+                return None
+            body = bytearray()
+            async for chunk in resp.aiter_bytes():
+                body += chunk
+                if len(body) > CIMD_MAX_BYTES:
+                    return None
+            return bytes(body)
 
 
 async def _public_host(url: str) -> bool:
