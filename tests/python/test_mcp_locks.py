@@ -33,7 +33,7 @@ import hub_locks  # noqa: E402
     ("src\\main.rs", "src/main.rs"), ("./././src/main.rs", "src/main.rs"),
     ("src//", "src/"), ("src/.", "src/"), ("src/x/..", "src/"),
     ("  ", None), ("./", None), ("..", None), ("../x", None), ("src/../..", None),
-    ("/", None), (".", None),
+    ("/", None), (".", None), ("a/ b /c", "a/b/c"), ("/ \\", None), ("src/ ", "src/"),
 ])
 def test_normalize_path_matches_rust(raw, expected):
     assert hub_locks._normalize_path(raw) == expected

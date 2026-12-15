@@ -39,9 +39,9 @@ pub fn clamp_ttl(secs: u64) -> u64 {
     secs.clamp(MIN_TTL_SECS, MAX_TTL_SECS)
 }
 
-/// Normalize one path entry to the one spelling every lock compares by: trim,
-/// read `\` as `/`, drop empty and `.` segments (`./a`, `a//b`, `/a`) and
-/// resolve `..` against the segment before it. `None` when nothing remains or
+/// Normalize one path entry to the one spelling every lock compares by: read
+/// `\` as `/`, trim every segment, drop empty and `.` segments (`./a`,
+/// `a//b`, `/a`, `a/ /b`) and resolve `..` against the segment before it. `None` when nothing remains or
 /// `..` climbs above the root. A trailing `/` (or a trailing `.`/`..`
 /// segment) marks a directory prefix.
 ///
@@ -49,10 +49,10 @@ pub fn clamp_ttl(secs: u64) -> u64 {
 /// `src/../src/main.rs`, `src//main.rs` or `src\main.rs` never conflicted
 /// with a lock on `src/main.rs`, and `src//` covered nothing under `src/`.
 pub fn normalize_path(raw: &str) -> Option<String> {
-    let raw = raw.trim().replace('\\', "/");
+    let raw = raw.replace('\\', "/");
     let mut segments: Vec<&str> = Vec::new();
     let mut dir = false;
-    for segment in raw.split('/') {
+    for segment in raw.split('/').map(str::trim) {
         dir = matches!(segment, "" | "." | "..");
         match segment {
             "" | "." => {}
@@ -364,10 +364,14 @@ mod tests {
         ] {
             assert_eq!(normalize_path(alias).unwrap(), "src/main.rs", "{alias}");
         }
-        for dir in ["src//", "src/.", "src/x/..", "src\\"] {
+        for dir in ["src//", "src/.", "src/x/..", "src\\", "src/ "] {
             assert_eq!(normalize_path(dir).unwrap(), "src/", "{dir}");
             assert!(paths_overlap(&normalize_path(dir).unwrap(), "src/x.rs"));
         }
+        // Found by the normalization property: "/ \\" gave " /", which
+        // normalized again to nothing.
+        assert_eq!(normalize_path("a/ b /c").unwrap(), "a/b/c");
+        assert!(normalize_path("/ \\").is_none());
         for outside in ["..", "../x", "src/../..", "/", "."] {
             assert!(normalize_path(outside).is_none(), "{outside}");
         }

@@ -37,12 +37,12 @@ def _blocking(locks: list[dict], paths: list[str]) -> list[dict]:
 
 def _normalize_path(raw: str) -> str | None:
     """Mirror of nats_hub_client::locks::normalize_path (what the lock
-    service stores): trim, read ``\\`` as ``/``, drop empty and ``.``
-    segments, resolve ``..`` (``None`` above the root); a trailing ``/``,
-    ``.`` or ``..`` segment marks a directory prefix."""
+    service stores): read ``\\`` as ``/``, trim every segment, drop empty
+    and ``.`` segments, resolve ``..`` (``None`` above the root); a trailing
+    ``/``, ``.`` or ``..`` segment marks a directory prefix."""
     segments: list[str] = []
     is_dir = False
-    for segment in raw.strip().replace("\\", "/").split("/"):
+    for segment in (s.strip() for s in raw.replace("\\", "/").split("/")):
         is_dir = segment in ("", ".", "..")
         if segment == "..":
             if not segments:
