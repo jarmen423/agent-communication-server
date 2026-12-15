@@ -57,6 +57,10 @@ surrealdb = { version = "2", optional = true, features = ["kv-rocksdb", "kv-mem"
 
 [dev-dependencies]
 tempfile = "3"
+# Property-based security/invariant suites (tests/prop_*.rs). No fork/timeout
+# features: cases stay in-process and deterministic (fixed seed, see
+# tests/support/prop.rs); PROPTEST_CASES / PROPTEST_RNG_SEED override.
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 
 [features]
 default = ["storage-surreal"]
