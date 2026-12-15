@@ -120,6 +120,38 @@ pub async fn handoff(mut cmd: tokio::process::Command) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
+
+    /// One POSIX shell word built only of `'…'` runs and `\'`, read as `sh`
+    /// reads it. `None` for anything else (a space, `$`, `;`, a stray quote):
+    /// text that would end the word or be expanded.
+    fn sh_word(word: &str) -> Option<String> {
+        let mut out = String::new();
+        let mut chars = word.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '\'' => loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        c => out.push(c),
+                    }
+                },
+                '\\' if chars.next()? == '\'' => out.push('\''),
+                _ => return None,
+            }
+        }
+        Some(out)
+    }
+
+    proptest! {
+        #![proptest_config(crate::prop_support::config())]
+
+        /// `export K=<quoted>` under `eval` assigns exactly the value.
+        #[test]
+        fn quoted_values_stay_one_literal_word(value in crate::prop_support::nasty_string()) {
+            prop_assert_eq!(sh_word(&quote(&value)), Some(value));
+        }
+    }
 
     #[test]
     fn quotes_for_posix_eval() {
