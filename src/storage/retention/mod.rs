@@ -139,13 +139,25 @@ struct Protection {
 /// Channel conventions (`meta.channel`, not the NATS subject):
 /// `session.<sid>` for a session, `wave.<wid>` (+ `wave.<wid>.<…>`) for a
 /// wave, and `session.<wid>--<task>` for a wave task's session channel.
+/// The instant `age` before now, or `None` when no instant is that old
+/// (out of chrono's range). `None` disables that age rule for the pass.
+///
+/// This used to be `now - from_std(age).unwrap_or(zero)`: a retention age
+/// too large for chrono (`--retention-days 200000000000`) silently became
+/// zero — every unprotected row "expired", deleted on the first pass — and
+/// a large-but-valid one (`100000000` days) panicked the pruner task.
+pub(crate) fn age_cutoff(age: Duration) -> Option<DateTime<Utc>> {
+    chrono::Duration::from_std(age)
+        .ok()
+        .and_then(|age| Utc::now().checked_sub_signed(age))
+}
+
 async fn protection(
     storage: &SurrealStorage,
     terminal_retention: Option<Duration>,
 ) -> Result<Protection> {
     let mut p = Protection::default();
-    let tcut = terminal_retention
-        .map(|d| Utc::now() - chrono::Duration::from_std(d).unwrap_or(chrono::Duration::zero()));
+    let tcut = terminal_retention.and_then(age_cutoff);
     // A terminal record whose close time is missing keeps its best-known
     // timestamp; undatable records age out by their creation/update time
     // rather than living forever.
@@ -228,10 +240,8 @@ pub async fn run_pass(storage: &SurrealStorage, policy: &RetentionPolicy) -> Res
     let aged_prefixes = j(&prot.aged_terminal_prefixes);
 
     // ── Terminal records past their retention window ──────────
-    if let Some(tr) = policy.terminal_retention {
-        let tcut = (Utc::now()
-            - chrono::Duration::from_std(tr).unwrap_or(chrono::Duration::zero()))
-        .timestamp();
+    if let Some(tcut) = policy.terminal_retention.and_then(age_cutoff) {
+        let tcut = tcut.timestamp();
         let binds = [("tcut", Value::from(tcut))];
 
         report.sessions += delete_loop(
@@ -290,10 +300,8 @@ pub async fn run_pass(storage: &SurrealStorage, policy: &RetentionPolicy) -> Res
     }
 
     // ── Age rule on ordinary channels ──────────────────────────
-    if let Some(age) = policy.max_envelope_age {
-        let cutoff = (Utc::now()
-            - chrono::Duration::from_std(age).unwrap_or(chrono::Duration::zero()))
-        .timestamp();
+    if let Some(cutoff) = policy.max_envelope_age.and_then(age_cutoff) {
+        let cutoff = cutoff.timestamp();
         let sel = format!(
             "SELECT id, timestamp FROM envelopes WITH NOINDEX \
              WHERE timestamp < time::from::secs($cutoff) AND {} AND {} \
