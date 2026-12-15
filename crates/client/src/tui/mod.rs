@@ -161,10 +161,8 @@ pub async fn run(opts: TuiOptions) -> Result<()> {
                             break;
                         }
                     }
-                    Ok(CtEvent::Resize(w, h)) => {
-                        if key_tx.send(AppEvent::Resize(w, h)).is_err() {
-                            break;
-                        }
+                    Ok(CtEvent::Resize(w, h)) if key_tx.send(AppEvent::Resize(w, h)).is_err() => {
+                        break;
                     }
                     _ => {}
                 }
@@ -244,7 +242,7 @@ async fn run_loop(
                 }
 
                 // P1-3: lazy wave task fetch on selection change.
-                maybe_fetch_wave(app, tx, &mut last_wave_fetched, &opts.nats_url, &identity);
+                maybe_fetch_wave(app, tx, &mut last_wave_fetched, &opts.nats_url, identity);
 
                 if draw_now || (is_tick && needs_redraw) {
                     terminal.draw(|frame| ui::draw(frame, app))?;
