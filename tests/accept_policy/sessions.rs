@@ -43,25 +43,23 @@ async fn session_timeout_persists_record_without_consuming_pending_inbox() {
     .to(&owner);
     client.send(&pending).await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let output = tokio::process::Command::new(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/hub-session"),
-    )
-    .args([
-        "--nats-url",
-        &url,
-        "create",
-        "--worker",
-        &worker,
-        "--from",
-        &owner,
-        "--prompt",
-        "hello",
-        "--timeout",
-        "1",
-    ])
-    .output()
-    .await
-    .unwrap();
+    let output = tokio::process::Command::new(crate::support::client_bin("hub-session"))
+        .args([
+            "--nats-url",
+            &url,
+            "create",
+            "--worker",
+            &worker,
+            "--from",
+            &owner,
+            "--prompt",
+            "hello",
+            "--timeout",
+            "1",
+        ])
+        .output()
+        .await
+        .unwrap();
     assert_eq!(
         output.status.code(),
         Some(2),
@@ -91,26 +89,24 @@ async fn worker_session_refusal_exits_five_without_record() {
     };
     let worker_client = HubClient::connect(&url, &worker).await.unwrap();
     let mut inbox = worker_client.subscribe_inbox_live().await.unwrap();
-    let process = tokio::process::Command::new(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/hub-session"),
-    )
-    .args([
-        "--nats-url",
-        &url,
-        "create",
-        "--worker",
-        &worker,
-        "--from",
-        &owner,
-        "--prompt",
-        "hello",
-        "--timeout",
-        "5",
-    ])
-    .stdout(std::process::Stdio::piped())
-    .stderr(std::process::Stdio::piped())
-    .spawn()
-    .unwrap();
+    let process = tokio::process::Command::new(crate::support::client_bin("hub-session"))
+        .args([
+            "--nats-url",
+            &url,
+            "create",
+            "--worker",
+            &worker,
+            "--from",
+            &owner,
+            "--prompt",
+            "hello",
+            "--timeout",
+            "5",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
     let start = tokio::time::timeout(Duration::from_secs(3), inbox.recv())
         .await
         .unwrap()
