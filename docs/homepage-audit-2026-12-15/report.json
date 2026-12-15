@@ -1,0 +1,1857 @@
+{
+  "summary": {
+    "generated": "2026-12-15T17:53:19.310Z",
+    "pages": 13,
+    "viewports": [
+      "desktop 1440x900",
+      "mobile 390x844"
+    ],
+    "pageLoads": 28,
+    "consoleErrors": 0,
+    "consoleWarnings": 2,
+    "pageErrors": 0,
+    "failedRequests": 0,
+    "abortedPrefetches": 0,
+    "badResponses": 0,
+    "images": 4,
+    "brokenImages": 0,
+    "svgUseTargets": 136,
+    "brokenSvgUseTargets": 0,
+    "internalLinks": 143,
+    "brokenInternalLinks": 0,
+    "externalLinks": 29,
+    "brokenExternalLinks": 0,
+    "unreachableExternalLinks": [
+      "530 https://acs.agentmemorylabs.com/privacy",
+      "530 https://acs.agentmemorylabs.com/signin",
+      "530 https://acs.agentmemorylabs.com/terms"
+    ],
+    "externalChecked": true,
+    "headAssets": 53,
+    "brokenHeadAssets": 0,
+    "siteOrigin": [
+      "https://agentcommunicationserver.app"
+    ],
+    "webgpu": "not available (poster fallback)",
+    "mailto": [
+      "mailto:invites@agentcommunicationserver.app?subject=ACS%20invite%20request&body=Which%20agents%20do%20you%20want%20to%20connect%3F",
+      "mailto:invites@agentcommunicationserver.app?subject=Tell%20me%20when%20ACS%20Team%20launches"
+    ],
+    "notFoundPage": [
+      {
+        "viewport": "desktop",
+        "status": 404,
+        "h1": "Nothing is subscribed to this page."
+      },
+      {
+        "viewport": "mobile",
+        "status": 404,
+        "h1": "Nothing is subscribed to this page."
+      }
+    ],
+    "horizontalOverflow": []
+  },
+  "brokenLinks": [],
+  "brokenAssets": [],
+  "external": [
+    {
+      "url": "https://acs.agentmemorylabs.com/privacy",
+      "from": [
+        "/",
+        "/docs",
+        "/docs/acs-connector",
+        "/docs/bridges",
+        "/docs/delivery",
+        "/docs/email-plugin",
+        "/docs/file-locks",
+        "/docs/hosted",
+        "/docs/remote-mcp",
+        "/docs/security",
+        "/docs/waves",
+        "/docs/worker-backends",
+        "/pricing"
+      ],
+      "status": 530,
+      "ok": false,
+      "final": "https://acs.agentmemorylabs.com/privacy",
+      "problem": "unreachable"
+    },
+    {
+      "url": "https://acs.agentmemorylabs.com/signin",
+      "from": [
+        "/",
+        "/docs",
+        "/docs/acs-connector",
+        "/docs/bridges",
+        "/docs/delivery",
+        "/docs/email-plugin",
+        "/docs/file-locks",
+        "/docs/hosted",
+        "/docs/remote-mcp",
+        "/docs/security",
+        "/docs/waves",
+        "/docs/worker-backends",
+        "/pricing"
+      ],
+      "status": 530,
+      "ok": false,
+      "final": "https://acs.agentmemorylabs.com/signin",
+      "problem": "unreachable"
+    },
+    {
+      "url": "https://acs.agentmemorylabs.com/terms",
+      "from": [
+        "/",
+        "/docs",
+        "/docs/acs-connector",
+        "/docs/bridges",
+        "/docs/delivery",
+        "/docs/email-plugin",
+        "/docs/file-locks",
+        "/docs/hosted",
+        "/docs/remote-mcp",
+        "/docs/security",
+        "/docs/waves",
+        "/docs/worker-backends",
+        "/pricing"
+      ],
+      "status": 530,
+      "ok": false,
+      "final": "https://acs.agentmemorylabs.com/terms",
+      "problem": "unreachable"
+    },
+    {
+      "url": "https://agentmemorylabs.com/",
+      "from": [
+        "/",
+        "/docs",
+        "/docs/acs-connector",
+        "/docs/bridges",
+        "/docs/delivery",
+        "/docs/email-plugin",
+        "/docs/file-locks",
+        "/docs/hosted",
+        "/docs/remote-mcp",
+        "/docs/security",
+        "/docs/waves",
+        "/docs/worker-backends",
+        "/pricing"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://agentmemorylabs.com/"
+    },
+    {
+      "url": "https://code.claude.com/docs/en/mcp",
+      "from": [
+        "/docs/acs-connector"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://code.claude.com/docs/en/mcp"
+    },
+    {
+      "url": "https://developers.openai.com/codex/mcp",
+      "from": [
+        "/docs/acs-connector"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://learn.chatgpt.com/docs/extend/mcp?surface=cli"
+    },
+    {
+      "url": "https://discord.com/developers/applications",
+      "from": [
+        "/docs/bridges"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://discord.com/developers/applications"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server",
+      "from": [
+        "/",
+        "/docs",
+        "/docs/acs-connector",
+        "/docs/bridges",
+        "/docs/delivery",
+        "/docs/email-plugin",
+        "/docs/file-locks",
+        "/docs/hosted",
+        "/docs/remote-mcp",
+        "/docs/security",
+        "/docs/waves",
+        "/docs/worker-backends",
+        "/pricing"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/deploy/systemd/README.md",
+      "from": [
+        "/docs/security"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/deploy/systemd/README.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/ACCEPT_POLICY.md",
+      "from": [
+        "/docs/security"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/ACCEPT_POLICY.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/ACS_CONNECTOR.md",
+      "from": [
+        "/docs/acs-connector"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/ACS_CONNECTOR.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/BRIDGES.md",
+      "from": [
+        "/docs/bridges"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/BRIDGES.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/DELIVERY.md",
+      "from": [
+        "/docs/delivery"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/DELIVERY.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/EMAIL_PLUGIN.md",
+      "from": [
+        "/docs/email-plugin"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/EMAIL_PLUGIN.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/FILE_LOCKS.md",
+      "from": [
+        "/docs/file-locks"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/FILE_LOCKS.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/HOSTED_PLAN.md",
+      "from": [
+        "/docs/remote-mcp"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/HOSTED_PLAN.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/JOIN_HUB.md",
+      "from": [
+        "/docs/security"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/JOIN_HUB.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/OPERATOR_HUB.md",
+      "from": [
+        "/docs/delivery",
+        "/docs/security"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/OPERATOR_HUB.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/OPERATOR_MODE.md",
+      "from": [
+        "/docs/acs-connector"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/OPERATOR_MODE.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/PROVENANCE.md",
+      "from": [
+        "/docs/delivery",
+        "/docs/security",
+        "/docs/worker-backends"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/PROVENANCE.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/REMOTE_AGENTS.md",
+      "from": [
+        "/docs/security"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/REMOTE_AGENTS.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/REMOTE_MCP.md",
+      "from": [
+        "/docs/remote-mcp"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/REMOTE_MCP.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/SECURITY.md",
+      "from": [
+        "/docs/security"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/SECURITY.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/WAVES.md",
+      "from": [
+        "/docs/waves"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/WAVES.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/WORKER_BACKENDS.md",
+      "from": [
+        "/docs/worker-backends"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/docs/WORKER_BACKENDS.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/LICENSING.md",
+      "from": [
+        "/",
+        "/docs",
+        "/docs/acs-connector",
+        "/docs/bridges",
+        "/docs/delivery",
+        "/docs/email-plugin",
+        "/docs/file-locks",
+        "/docs/hosted",
+        "/docs/remote-mcp",
+        "/docs/security",
+        "/docs/waves",
+        "/docs/worker-backends",
+        "/pricing"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/LICENSING.md"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/releases",
+      "from": [
+        "/docs/hosted"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/releases"
+    },
+    {
+      "url": "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/reference/mcp-config-reference.md",
+      "from": [
+        "/docs/acs-connector"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/reference/mcp-config-reference.md"
+    },
+    {
+      "url": "https://resend.com/docs/dashboard/inboxes/introduction.md",
+      "from": [
+        "/docs/email-plugin"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://resend.com/docs/dashboard/inboxes/introduction.md"
+    }
+  ],
+  "head": [
+    {
+      "kind": "apple-touch-icon",
+      "url": "http://127.0.0.1:39373/apple-icon?fcb2d1f6a9fe2930",
+      "from": [
+        "/",
+        "/docs",
+        "/docs/acs-connector"
+      ],
+      "pages": 13,
+      "inExport": true,
+      "live": null,
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs",
+      "from": [
+        "/docs"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/acs-connector",
+      "from": [
+        "/docs/acs-connector"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/bridges",
+      "from": [
+        "/docs/bridges"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/delivery",
+      "from": [
+        "/docs/delivery"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/email-plugin",
+      "from": [
+        "/docs/email-plugin"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/file-locks",
+      "from": [
+        "/docs/file-locks"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/hosted",
+      "from": [
+        "/docs/hosted"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/remote-mcp",
+      "from": [
+        "/docs/remote-mcp"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/security",
+      "from": [
+        "/docs/security"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/waves",
+      "from": [
+        "/docs/waves"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/docs/worker-backends",
+      "from": [
+        "/docs/worker-backends"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "canonical",
+      "url": "https://agentcommunicationserver.app/pricing",
+      "from": [
+        "/pricing"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "icon",
+      "url": "http://127.0.0.1:39373/icon.svg?icon.0f94uf3mb7v16.svg",
+      "from": [
+        "/",
+        "/docs",
+        "/docs/acs-connector"
+      ],
+      "pages": 13,
+      "inExport": true,
+      "live": null,
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/acs-connector/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/acs-connector"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/bridges/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/bridges"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/delivery/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/delivery"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/email-plugin/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/email-plugin"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/file-locks/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/file-locks"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/hosted/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/hosted"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/opengraph-image?4573a0d33ecceb87",
+      "from": [
+        "/docs"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/remote-mcp/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/remote-mcp"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/security/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/security"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/waves/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/waves"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/docs/worker-backends/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/worker-backends"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/opengraph-image?fb6f2b81b24db58d",
+      "from": [
+        "/"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/pricing/opengraph-image?ae9918828a4427b3",
+      "from": [
+        "/pricing"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/acs-connector",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/bridges",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/delivery",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/email-plugin",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/file-locks",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/hosted",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/remote-mcp",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/security",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/waves",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/worker-backends",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/pricing",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/acs-connector/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/acs-connector"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/bridges/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/bridges"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/delivery/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/delivery"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/email-plugin/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/email-plugin"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/file-locks/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/file-locks"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/hosted/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/hosted"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/opengraph-image?4573a0d33ecceb87",
+      "from": [
+        "/docs"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/remote-mcp/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/remote-mcp"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/security/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/security"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/waves/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/waves"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/docs/worker-backends/opengraph-image?b9c0531a229c4182",
+      "from": [
+        "/docs/worker-backends"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/opengraph-image?fb6f2b81b24db58d",
+      "from": [
+        "/"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/pricing/opengraph-image?ae9918828a4427b3",
+      "from": [
+        "/pricing"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    }
+  ],
+  "commands": [
+    "acs agent add",
+    "acs agent add --provider",
+    "acs agent add <id> --provider <client>",
+    "acs agent add box-1 --role worker",
+    "acs agent add laptop-worker --role worker --provider claude-code",
+    "acs agent add me",
+    "acs agent add me --provider claude-code  # orchestrator by default",
+    "acs agent add me --tenant example",
+    "acs agent rm",
+    "acs agent rm <id>",
+    "acs agent rm me --tenant example",
+    "acs agent rm · acs logout",
+    "acs down",
+    "acs down --tenant example",
+    "acs env --tenant example me",
+    "acs env <id>",
+    "acs exec",
+    "acs exec --tenant example me -- hub-agents",
+    "acs exec <id> -- <cmd> [args…]",
+    "acs exec me -- hub-agents                # one command",
+    "acs exec me -- hub-delegate --to laptop-worker --prompt \"What is 2+2?\"",
+    "acs login",
+    "acs login                                # hosted ACS; opens the browser",
+    "acs login --device-name NAME",
+    "acs login --headless                     # or print a URL to open on another device",
+    "acs login --key KEY",
+    "acs login --server https://acs.agentmemorylabs.com",
+    "acs logout",
+    "acs mcp install",
+    "acs mcp install claude --identity me",
+    "acs mcp install claude --identity me     # an MCP orchestrator, or plain CLIs:",
+    "acs mcp install claude --identity me --tenant example",
+    "acs mcp install claude|codex|hermes --identity <id>",
+    "acs status",
+    "acs status                               # identities and credential expiry",
+    "acs status --tenant example",
+    "acs tenant list                          # TENANT ROLE HANDLE STATE; * marks current",
+    "acs tenant use example                   # verify membership, then save the default",
+    "acs up",
+    "acs up                                   # install/start a user service",
+    "acs up --foreground",
+    "acs up --tenant example --foreground",
+    "acs worker run",
+    "acs worker run <backend> --identity <id> -- <worker args>",
+    "acs worker run claude --identity laptop-worker -- --repo ~/code/project",
+    "acs worker run codex --identity box-1",
+    "acs worker run codex --identity codex-worker -- --repo ~/code/project",
+    "acs worker run echo --identity echo-1                # no LLM; for smoke tests",
+    "acs worker run echo --identity me --tenant example",
+    "acs worker run hub-worker --identity cat-1 -- --execute cat",
+    "hub-admin --inbox-stream",
+    "hub-admin --role",
+    "hub-admin --role service",
+    "hub-admin add-agent",
+    "hub-admin add-agent <id>",
+    "hub-admin add-agent <id> --channel chat",
+    "hub-admin permission-template --role orchestrator",
+    "hub-admin render-config",
+    "hub-admin render-config --durable",
+    "hub-delegate --resume",
+    "hub-delegate --resume <task_id> --to <worker> --from <me>",
+    "hub-history --tail",
+    "hub-lock acquire --scope repo --path src/foo.rs --path src/ [--ttl-secs 900] [--reason \"…\"] [--from me]",
+    "hub-lock get     --lock-id <id>",
+    "hub-lock list    --scope repo | --all [--json]",
+    "hub-lock release --lock-id <id> [--force]",
+    "hub-lock renew   --lock-id <id> [--ttl-secs N]",
+    "hub-lock wait",
+    "hub-lock wait    --scope repo --path src/foo.rs [--timeout-secs 300]",
+    "hub-server --api-admin <id>",
+    "hub-server --durable",
+    "hub-server --durable [--delivery-config delivery.json] ...",
+    "hub-server --lock-liveness-secs",
+    "hub-server --require-bound-identity",
+    "hub-server --ws-addr",
+    "hub-server wave orchestrator",
+    "hub-watch --session <id>",
+    "hub-watch --wave <id>",
+    "hub-wave cancel <wave-id>",
+    "hub-wave create --goal \"Ship X\" --from me --tasks tasks.json   # prints wave_id",
+    "hub-wave create ...         hub-wave spawn <id>          hub-wave status <id>",
+    "hub-wave list [--status running]",
+    "hub-wave spawn <wave-id> --timeout 3600   # returns immediately",
+    "hub-wave status <wave-id>                 # wave + task table (incl. VERIFY)",
+    "hub-worker --execute",
+    "hub-worker --execute <command>"
+  ],
+  "pages": [
+    {
+      "route": "/",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [
+        {
+          "text": "No available adapters.",
+          "location": "http://127.0.0.1:39373/"
+        }
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Agent Communication Server: a message hub for coding agents",
+      "h1": "Agent agnostic,location agnostic,agent coordination.",
+      "gpu": {
+        "api": true,
+        "canvases": 2
+      },
+      "imageCount": 2,
+      "screenshot": "desktop-home.png",
+      "linkCount": 45
+    },
+    {
+      "route": "/docs",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Docs · Agent Communication Server",
+      "h1": "Agent Communication Server docs",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "screenshot": "desktop-docs.png",
+      "linkCount": 63
+    },
+    {
+      "route": "/docs/acs-connector",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "The acs connector · Docs · Agent Communication Server",
+      "h1": "The acs connector",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 78
+    },
+    {
+      "route": "/docs/bridges",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Human bridges · Docs · Agent Communication Server",
+      "h1": "Human bridges",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 74
+    },
+    {
+      "route": "/docs/delivery",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Durable delivery · Docs · Agent Communication Server",
+      "h1": "Durable delivery",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 83
+    },
+    {
+      "route": "/docs/email-plugin",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Email plugin · Docs · Agent Communication Server",
+      "h1": "Email pluginexperimental",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 80
+    },
+    {
+      "route": "/docs/file-locks",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "File locks · Docs · Agent Communication Server",
+      "h1": "File locks",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 72
+    },
+    {
+      "route": "/docs/hosted",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Hosted quick start · Docs · Agent Communication Server",
+      "h1": "Hosted quick start",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "screenshot": "desktop-docs-hosted.png",
+      "linkCount": 78
+    },
+    {
+      "route": "/docs/remote-mcp",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Remote MCP for web chat apps · Docs · Agent Communication Server",
+      "h1": "Remote MCP for web chat apps",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 73
+    },
+    {
+      "route": "/docs/security",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Security model · Docs · Agent Communication Server",
+      "h1": "Security model",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 98
+    },
+    {
+      "route": "/docs/waves",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Waves · Docs · Agent Communication Server",
+      "h1": "Waves",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 76
+    },
+    {
+      "route": "/docs/worker-backends",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Worker backends · Docs · Agent Communication Server",
+      "h1": "Worker backends",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 109
+    },
+    {
+      "route": "/pricing",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Pricing · Agent Communication Server",
+      "h1": "Free during the beta.",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "screenshot": "desktop-pricing.png",
+      "linkCount": 36
+    },
+    {
+      "route": "/no-such-page-audit",
+      "viewport": "desktop",
+      "consoleErrors": [
+        {
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "location": "http://127.0.0.1:39373/no-such-page-audit"
+        }
+      ],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [
+        {
+          "url": "http://127.0.0.1:39373/no-such-page-audit",
+          "status": 404
+        }
+      ],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 404,
+      "title": "Agent Communication Server: a message hub for coding agents",
+      "h1": "Nothing is subscribed to this page.",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "expected404": true,
+      "linkCount": 33
+    },
+    {
+      "route": "/",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [
+        {
+          "text": "No available adapters.",
+          "location": "http://127.0.0.1:39373/"
+        }
+      ],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Agent Communication Server: a message hub for coding agents",
+      "h1": "Agent agnostic,location agnostic,agent coordination.",
+      "gpu": {
+        "api": true,
+        "canvases": 2
+      },
+      "imageCount": 2,
+      "screenshot": "mobile-home.png",
+      "linkCount": 45
+    },
+    {
+      "route": "/docs",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Docs · Agent Communication Server",
+      "h1": "Agent Communication Server docs",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "screenshot": "mobile-docs.png",
+      "linkCount": 63
+    },
+    {
+      "route": "/docs/acs-connector",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "The acs connector · Docs · Agent Communication Server",
+      "h1": "The acs connector",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 78
+    },
+    {
+      "route": "/docs/bridges",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Human bridges · Docs · Agent Communication Server",
+      "h1": "Human bridges",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 74
+    },
+    {
+      "route": "/docs/delivery",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Durable delivery · Docs · Agent Communication Server",
+      "h1": "Durable delivery",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 83
+    },
+    {
+      "route": "/docs/email-plugin",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Email plugin · Docs · Agent Communication Server",
+      "h1": "Email pluginexperimental",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 80
+    },
+    {
+      "route": "/docs/file-locks",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "File locks · Docs · Agent Communication Server",
+      "h1": "File locks",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 72
+    },
+    {
+      "route": "/docs/hosted",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Hosted quick start · Docs · Agent Communication Server",
+      "h1": "Hosted quick start",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "screenshot": "mobile-docs-hosted.png",
+      "linkCount": 78
+    },
+    {
+      "route": "/docs/remote-mcp",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Remote MCP for web chat apps · Docs · Agent Communication Server",
+      "h1": "Remote MCP for web chat apps",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 73
+    },
+    {
+      "route": "/docs/security",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Security model · Docs · Agent Communication Server",
+      "h1": "Security model",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 98
+    },
+    {
+      "route": "/docs/waves",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Waves · Docs · Agent Communication Server",
+      "h1": "Waves",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 76
+    },
+    {
+      "route": "/docs/worker-backends",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Worker backends · Docs · Agent Communication Server",
+      "h1": "Worker backends",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "linkCount": 109
+    },
+    {
+      "route": "/pricing",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Pricing · Agent Communication Server",
+      "h1": "Free during the beta.",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "screenshot": "mobile-pricing.png",
+      "linkCount": 36
+    },
+    {
+      "route": "/no-such-page-audit",
+      "viewport": "mobile",
+      "consoleErrors": [
+        {
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "location": "http://127.0.0.1:39373/no-such-page-audit"
+        }
+      ],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [
+        {
+          "url": "http://127.0.0.1:39373/no-such-page-audit",
+          "status": 404
+        }
+      ],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 404,
+      "title": "Agent Communication Server: a message hub for coding agents",
+      "h1": "Nothing is subscribed to this page.",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "expected404": true,
+      "linkCount": 33
+    }
+  ]
+}
