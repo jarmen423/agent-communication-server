@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::analytics::metrics::MetricsCollector;
+use crate::audit::{self, Fields, Reason};
 use crate::protocol::Envelope;
 use crate::storage::{AgentRecord, Storage};
 
@@ -146,6 +147,7 @@ impl StorageMirror {
                     m.storage_mirror_pending.fetch_sub(1, Ordering::Relaxed);
                     m.record_mirror_drop();
                 }
+                audit::emit(Reason::MirrorOverflow, about(op.label()));
                 // Log the first drop and then every power of two, so a
                 // sustained overload can't flood the log.
                 if n.is_power_of_two() {
@@ -174,6 +176,15 @@ async fn apply(storage: &dyn Storage, op: MirrorOp) -> bool {
     };
     if let Err(e) = &res {
         warn!(error = %e, op = op.label(), "storage mirror write failed (non-fatal)");
+        audit::emit(Reason::MirrorWriteFailed, about(op.label()));
     }
     res.is_ok()
+}
+
+/// Audit fields naming the kind of write (never its content).
+fn about(op: &'static str) -> Fields<'static> {
+    Fields {
+        op: Some(op),
+        ..Default::default()
+    }
 }

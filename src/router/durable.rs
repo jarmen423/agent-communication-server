@@ -22,6 +22,7 @@ use async_nats::jetstream::{self, consumer::PullConsumer, AckKind};
 use tracing::{debug, error, info, warn};
 
 use super::ControlPlane;
+use crate::audit::{self, Fields, Reason};
 use crate::delivery::{self, setup, DeliveryConfig};
 
 /// Back-off before a failed republish is retried (nak delay).
@@ -77,6 +78,14 @@ impl ControlPlane {
         let subject = msg.subject.as_str();
         if let Some(why) = delivery::ingress_rejection(subject, msg.headers.as_ref()) {
             warn!(%subject, why, "durable router: dropping replayed message");
+            audit::emit(
+                Reason::Replay,
+                Fields {
+                    subject: Some(subject),
+                    detail: Some(why),
+                    ..Default::default()
+                },
+            );
             ack(&msg, AckKind::Term).await;
             return;
         }
@@ -103,7 +112,7 @@ impl ControlPlane {
                 let Ok(value) = delivery::router_msg_id(&env.meta.from, &env.meta.id)
                     .parse::<async_nats::HeaderValue>()
                 else {
-                    self.core.count_dropped();
+                    self.core.count_dropped(subject);
                     ack(&msg, AckKind::Term).await;
                     return;
                 };

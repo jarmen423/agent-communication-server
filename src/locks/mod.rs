@@ -292,10 +292,20 @@ fn check_holder(
     }
     match resolve_holder(caller, params) {
         Ok(id) if id == holder => Ok(()),
-        Ok(id) => Err(ApiResponse::err(format!(
-            "forbidden: lock is held by '{holder}', not '{id}' — only the holder \
-             may renew or release it (admins can force-release)"
-        ))),
+        Ok(id) => {
+            crate::audit::emit(
+                crate::audit::Reason::LockForbidden,
+                crate::audit::Fields {
+                    identity: Some(&id),
+                    target: Some(holder),
+                    ..Default::default()
+                },
+            );
+            Err(ApiResponse::err(format!(
+                "forbidden: lock is held by '{holder}', not '{id}' — only the holder \
+                 may renew or release it (admins can force-release)"
+            )))
+        }
         Err(resp) => Err(resp),
     }
 }

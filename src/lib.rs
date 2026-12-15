@@ -67,6 +67,7 @@
 //! - `get_thread()` / `link_reply()` — conversation threading
 //! - `list_pending()` — unanswered messages for an agent
 
+pub mod audit;
 pub use nats_hub_client::client;
 pub use nats_hub_client::connect_opts;
 pub mod delivery;

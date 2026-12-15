@@ -21,9 +21,12 @@ use crate::storage::{AgentFilter, AgentRecord, Storage};
 use crate::MetricsCollector;
 
 mod accept;
+#[cfg(all(test, feature = "storage-surreal"))]
+mod audit_tests;
 mod durable;
 mod mirror;
 mod policy;
+mod presence;
 #[cfg(all(test, feature = "storage-surreal"))]
 mod provenance_tests;
 #[cfg(all(test, feature = "storage-surreal"))]
@@ -34,6 +37,7 @@ mod state;
 mod tests;
 
 pub use mirror::DEFAULT_MIRROR_CAPACITY;
+pub use presence::DEFAULT_AGENT_LIVENESS;
 pub use routing::{
     bound_identity_subject, bound_send_subject, channel_from_send_subject, route_channel,
     route_subject, RoutingTable,
@@ -141,6 +145,14 @@ impl ControlPlane {
         self
     }
 
+    /// How long an agent may stay silent (no registration, no heartbeat)
+    /// before the router audits it as `agent_left`. Default
+    /// [`DEFAULT_AGENT_LIVENESS`].
+    pub fn with_agent_liveness(mut self, ttl: std::time::Duration) -> Self {
+        self.core.presence = presence::Presence::with_ttl(ttl);
+        self
+    }
+
     /// Attach a storage backend for persistence (agent registry, message
     /// history, conversation threading). Must be called before `run()`.
     pub fn with_storage(mut self, storage: Arc<dyn Storage>) -> Self {
@@ -197,6 +209,7 @@ impl ControlPlane {
                 .await;
         }
 
+        self.core.seed_presence().await;
         info!(count, "loaded agents from storage into in-memory registry");
         Ok(count)
     }
@@ -239,6 +252,7 @@ impl ControlPlane {
             .await
             .context("control plane: subscribe to hub.pub.*.> failed")?;
         let mut feeds = self.subscribe_feeds().await?;
+        let mut presence = self.presence_ticker();
 
         info!(
             require_bound = self.core.require_bound,
@@ -254,6 +268,7 @@ impl ControlPlane {
                 Some(msg) = send_sub.next() => self.handle_send(&msg).await,
                 Some(msg) = bound_send_sub.next() => self.handle_send(&msg).await,
                 Some(msg) = feeds.next() => self.on_feed(&msg).await,
+                _ = presence.tick() => self.core.sweep_presence().await,
             }
         }
     }
@@ -267,6 +282,7 @@ impl ControlPlane {
     ) -> Result<()> {
         let ingress = self.start_durable(cfg).await?;
         let mut feeds = self.subscribe_feeds().await?;
+        let mut presence = self.presence_ticker();
         let mut msgs = self.ingress_messages(&ingress).await?;
         info!(
             require_bound = self.core.require_bound,
@@ -291,38 +307,8 @@ impl ControlPlane {
                     }
                 },
                 Some(msg) = feeds.next() => self.on_feed(&msg).await,
+                _ = presence.tick() => self.core.sweep_presence().await,
             }
-        }
-    }
-
-    /// Registration + presence subscriptions (legacy and bound), merged.
-    async fn subscribe_feeds(
-        &self,
-    ) -> Result<futures_util::stream::SelectAll<async_nats::Subscriber>> {
-        let mut subs = Vec::new();
-        for subject in [
-            subjects::REGISTER.to_string(),
-            format!("{}.*", subjects::REGISTER),
-            subjects::PRESENCE.to_string(),
-            format!("{}.*", subjects::PRESENCE),
-        ] {
-            subs.push(
-                self.nats
-                    .subscribe(subject.clone())
-                    .await
-                    .with_context(|| format!("control plane: subscribe to {subject} failed"))?,
-            );
-        }
-        Ok(futures_util::stream::select_all(subs))
-    }
-
-    /// One registration or heartbeat message.
-    async fn on_feed(&self, msg: &async_nats::Message) {
-        let subject = msg.subject.as_str();
-        if subject == subjects::REGISTER || subject.starts_with("hub.register.") {
-            self.core.on_register(subject, &msg.payload).await;
-        } else {
-            self.core.on_presence(subject, &msg.payload).await;
         }
     }
 

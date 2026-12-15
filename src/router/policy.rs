@@ -6,6 +6,7 @@ use super::{
     ControlPlane,
 };
 use crate::{
+    audit::{self, Fields, Reason},
     manifest::stamp::Sender,
     protocol::{Envelope, MessageKind},
 };
@@ -67,6 +68,20 @@ impl ControlPlane {
                             .lock()
                             .unwrap()
                             .take_lookup(bound.unwrap_or_default());
+                    if !cached && !permitted {
+                        // The sender has no stored-reply lookups left; the
+                        // DM is then refused like any other.
+                        audit::emit(
+                            Reason::ReplyLookup,
+                            Fields {
+                                identity: bound,
+                                target: Some(target),
+                                message_id: Some(&env.meta.id),
+                                subject: Some(subject),
+                                ..Default::default()
+                            },
+                        );
+                    }
                     let result = if cached || !permitted {
                         None
                     } else if let Some(storage) = &self.storage {
@@ -93,6 +108,21 @@ impl ControlPlane {
                         .accept_refused_total
                         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
+                let why = if reason == accept::UNKNOWN {
+                    Reason::UnknownTarget
+                } else {
+                    Reason::AcceptPolicy
+                };
+                audit::emit(
+                    why,
+                    Fields {
+                        identity: bound,
+                        target: Some(target),
+                        message_id: Some(&env.meta.id),
+                        subject: Some(subject),
+                        ..Default::default()
+                    },
+                );
                 self.reject(&env, bound, reason, durable).await?;
                 return Ok(SendOutcome::Rejected);
             }

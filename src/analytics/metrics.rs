@@ -134,6 +134,9 @@ pub struct MetricsCollector {
     /// Retention passes that failed (the pruner logs the error and keeps
     /// running — alert on this instead of missing silent failure).
     pub retention_pass_errors_total: AtomicU64,
+    /// Agents heard from (registration or heartbeat) within the agent
+    /// liveness TTL. A gauge, set by the router's presence tracking.
+    pub agents_online: AtomicU64,
 }
 
 /// Map a [`MessageKind`] to a stable index into `by_kind`.
@@ -331,6 +334,16 @@ impl MetricsCollector {
         out.push_str(&format!(
             "natshub_retention_pass_errors_total {}\n",
             self.retention_pass_errors_total.load(Ordering::Relaxed)
+        ));
+
+        // Presence
+        out.push_str(
+            "# HELP nats_hub_agents_online Agents heard from within the agent liveness TTL\n",
+        );
+        out.push_str("# TYPE nats_hub_agents_online gauge\n");
+        out.push_str(&format!(
+            "nats_hub_agents_online {}\n",
+            self.agents_online.load(Ordering::Relaxed)
         ));
 
         out

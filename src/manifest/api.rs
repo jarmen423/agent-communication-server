@@ -87,7 +87,10 @@ fn manifest_gate<'a>(
     };
     match refusal {
         None => Ok(manifest),
-        Some(why) => Err(ApiResponse::err(why)),
+        Some(why) => {
+            crate::query_api::authz::denied(crate::audit::Reason::ManifestForbidden, caller, op);
+            Err(ApiResponse::err(why))
+        }
     }
 }
 

@@ -99,6 +99,16 @@ impl WaveOrchestrator {
                 %wave_id, %task_id, sender = %env.meta.from, expected = %worker,
                 "ignoring wave task envelope from foreign sender"
             );
+            crate::audit::emit(
+                crate::audit::Reason::ForeignSender,
+                crate::audit::Fields {
+                    identity: Some(&env.meta.from),
+                    target: Some(&worker),
+                    channel: Some(&env.meta.channel),
+                    message_id: Some(&env.meta.id),
+                    ..Default::default()
+                },
+            );
             return;
         }
         if env.payload["rejected"] == true

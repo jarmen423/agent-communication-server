@@ -3,18 +3,16 @@
 
 use std::sync::{Arc, OnceLock};
 
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 
 use super::mirror::{MirrorOp, StorageMirror};
-use super::routing::{
-    bound_identity_subject, bound_send_subject, channel_from_send_subject, route_channel,
-    RoutingTable,
-};
+use super::presence::Presence;
+use super::routing::{bound_send_subject, channel_from_send_subject, route_channel, RoutingTable};
+use crate::audit::{self, Fields, Reason};
 use crate::client::AgentRegistry;
 use crate::manifest::stamp::{stamp, Sender};
 use crate::manifest::IdentityManifest;
-use crate::protocol::{subjects, valid_identity, Envelope};
-use crate::storage::AgentRecord;
+use crate::protocol::{valid_identity, Envelope};
 use crate::MetricsCollector;
 
 /// NATS's default `max_payload`, used until a connection says otherwise.
@@ -47,6 +45,8 @@ pub(crate) struct RouterCore {
     pub(super) manifest: Arc<IdentityManifest>,
     /// `--tenant`, stamped as `origin.tenant`.
     pub(super) tenant: Option<String>,
+    /// Which agents are online, for `agent_joined` / `agent_left`.
+    pub(super) presence: Presence,
     /// Largest publish NATS accepts.
     pub(super) max_payload: usize,
     /// Durable routing republishes with a `Nats-Msg-Id` header, which counts
@@ -69,6 +69,7 @@ impl RouterCore {
             mirror: OnceLock::new(),
             manifest: Arc::new(IdentityManifest::default()),
             tenant: None,
+            presence: Presence::default(),
             max_payload: DEFAULT_MAX_PAYLOAD,
             reserve_router_header: false,
         }
@@ -77,38 +78,19 @@ impl RouterCore {
     /// A message arrived on a legacy, self-asserted subject. Either count it
     /// and let the caller continue (compat mode) or count it and tell the
     /// caller to drop it (`--require-bound-identity`).
-    fn legacy_subject(&self, subject: &str) -> bool {
+    pub(super) fn legacy_subject(&self, subject: &str) -> bool {
         if let Some(metrics) = &self.metrics {
             metrics.record_unbound();
         }
         if self.require_bound {
             warn!(%subject, "dropping legacy unbound subject (require-bound-identity)");
+            audit::emit(Reason::LegacySubject, on_subject(subject));
             return false;
         }
         true
     }
 
-    /// Identity bound to `subject` when it is a bound register/presence
-    /// subject, handling validation + legacy-policy bookkeeping. `None`
-    /// means the caller must drop the message.
-    fn bound_or_legacy_identity(&self, subject: &str, prefix: &str) -> BoundIdentity {
-        match bound_identity_subject(subject, prefix) {
-            Some(ident) if valid_identity(ident) => BoundIdentity::Bound(ident.to_string()),
-            Some(bad) => {
-                warn!(%subject, identity = %bad, "invalid identity in bound subject, dropping");
-                BoundIdentity::Drop
-            }
-            None => {
-                if self.legacy_subject(subject) {
-                    BoundIdentity::Legacy
-                } else {
-                    BoundIdentity::Drop
-                }
-            }
-        }
-    }
-
-    fn enqueue(&self, op: MirrorOp) {
+    pub(super) fn enqueue(&self, op: MirrorOp) {
         if let Some(mirror) = self.mirror.get() {
             mirror.enqueue(op);
         }
@@ -133,6 +115,7 @@ impl RouterCore {
             Ok(env) => env,
             Err(e) => {
                 warn!(%subject, error = %e, "failed to decode envelope, dropping");
+                audit::emit(Reason::Undecodable, on_subject(subject));
                 return None;
             }
         };
@@ -144,7 +127,7 @@ impl RouterCore {
                 .as_deref()
                 .is_some_and(|id| !nats_hub_client::accept::valid_message_id(id))
         {
-            self.count_dropped();
+            self.count_dropped(subject);
             return None;
         }
         let tenant = self.tenant.as_deref();
@@ -162,12 +145,24 @@ impl RouterCore {
             }
             Some((bad, _)) => {
                 warn!(%subject, identity = %bad, "invalid identity in bound subject, dropping");
+                audit::emit(Reason::InvalidIdentity, on_subject(subject));
                 return None;
             }
             None => {
-                if !self.legacy_subject(subject)
-                    || crate::protocol::reserved_identity(&env.meta.from)
-                {
+                if !self.legacy_subject(subject) {
+                    return None;
+                }
+                if crate::protocol::reserved_identity(&env.meta.from) {
+                    // Only the hub's own components may speak as these, and
+                    // they use bound subjects.
+                    audit::emit(
+                        Reason::ReservedIdentity,
+                        Fields {
+                            identity: Some(&env.meta.from),
+                            message_id: Some(&env.meta.id),
+                            ..on_subject(subject)
+                        },
+                    );
                     return None;
                 }
                 stamp(&mut env, Sender::Legacy, tenant, &self.manifest);
@@ -178,6 +173,15 @@ impl RouterCore {
         match env.meta.to.as_deref() {
             Some(to) if !valid_identity(to) => {
                 warn!(%subject, to = %to, id = %env.meta.id, "invalid meta.to recipient, dropping");
+                audit::emit(
+                    Reason::InvalidRecipient,
+                    Fields {
+                        identity: Some(&env.meta.from),
+                        target: Some(to),
+                        message_id: Some(&env.meta.id),
+                        ..on_subject(subject)
+                    },
+                );
                 return None;
             }
             Some(_) => {}
@@ -254,6 +258,15 @@ impl RouterCore {
         if let Some(metrics) = &self.metrics {
             metrics.record_oversize_drop();
         }
+        audit::emit(
+            Reason::Oversize,
+            Fields {
+                identity: Some(&env.meta.from),
+                message_id: Some(&env.meta.id),
+                count: Some(limit as u64),
+                ..on_subject(subject)
+            },
+        );
         None
     }
 
@@ -266,89 +279,19 @@ impl RouterCore {
         }
     }
 
-    pub(super) fn count_dropped(&self) {
+    /// Count an envelope dropped for an invalid `meta.id` / `meta.reply_to`.
+    pub(super) fn count_dropped(&self, subject: &str) {
         if let Some(metrics) = &self.metrics {
             metrics
                 .invalid_message_id_total
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
+        audit::emit(Reason::InvalidMessageId, on_subject(subject));
     }
 
     /// Queue a routed envelope for the storage mirror (non-blocking).
     pub(crate) fn mirror_envelope(&self, env: Envelope) {
         self.enqueue(MirrorOp::Envelope(Box::new(env)));
-    }
-
-    /// `hub.register` / `hub.register.<identity>`: record identity +
-    /// capabilities (replacing any previous capabilities) and persist the
-    /// registration. On the bound subject the identity comes from the
-    /// subject token, not from `payload.identity`.
-    pub(crate) async fn on_register(&self, subject: &str, payload: &[u8]) {
-        let env = match Envelope::from_json_bytes(payload) {
-            Ok(env) => env,
-            Err(e) => {
-                warn!(error = %e, "failed to decode registration envelope");
-                return;
-            }
-        };
-        let bound = match self.bound_or_legacy_identity(subject, subjects::REGISTER) {
-            BoundIdentity::Bound(id) => Some(id),
-            BoundIdentity::Legacy => None,
-            BoundIdentity::Drop => return,
-        };
-        let Some(ident) = claimed_identity(bound.as_deref(), &env) else {
-            return;
-        };
-        let caps: Vec<String> = env
-            .payload
-            .get("capabilities")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        info!(identity = %ident, ?caps, "agent registered");
-        self.registry
-            .register(ident.to_string(), caps.clone())
-            .await;
-        self.routing.set_capabilities(ident, &caps).await;
-
-        let now = chrono::Utc::now();
-        self.enqueue(MirrorOp::Register(AgentRecord {
-            identity: ident.to_string(),
-            capabilities: caps,
-            last_seen: now,
-            registered_at: now,
-            metadata: serde_json::json!({}),
-        }));
-    }
-
-    /// `hub.presence` / `hub.presence.<identity>`: refresh liveness only.
-    /// Capabilities are preserved (an unknown agent is added with none
-    /// until it registers). On the bound subject the identity comes from
-    /// the subject token.
-    pub(crate) async fn on_presence(&self, subject: &str, payload: &[u8]) {
-        let env = match Envelope::from_json_bytes(payload) {
-            Ok(env) => env,
-            Err(e) => {
-                warn!(error = %e, "failed to decode presence envelope");
-                return;
-            }
-        };
-        let bound = match self.bound_or_legacy_identity(subject, subjects::PRESENCE) {
-            BoundIdentity::Bound(id) => Some(id),
-            BoundIdentity::Legacy => None,
-            BoundIdentity::Drop => return,
-        };
-        let Some(ident) = claimed_identity(bound.as_deref(), &env) else {
-            return;
-        };
-        debug!(identity = %ident, "heartbeat received");
-        self.registry.touch(ident).await;
-        self.enqueue(MirrorOp::Touch(ident.to_string()));
     }
 }
 
@@ -358,21 +301,6 @@ fn encode(subject: &str, env: &Envelope) -> Option<Vec<u8>> {
         .ok()
 }
 
-/// Identity a register/presence message applies to: the bound subject's
-/// token, else (legacy) `payload.identity` when it is a valid identity.
-fn claimed_identity<'a>(bound: Option<&'a str>, env: &'a Envelope) -> Option<&'a str> {
-    if bound.is_some() {
-        return bound;
-    }
-    let claimed = env.payload.get("identity").and_then(|v| v.as_str())?;
-    if valid_identity(claimed) {
-        Some(claimed)
-    } else {
-        warn!(identity = %claimed, "invalid identity in legacy register/presence payload, dropping");
-        None
-    }
-}
-
 /// `<id>` when `channel` is exactly `inbox.<id>` with a valid identity.
 fn inbox_channel_owner(channel: &str) -> Option<&str> {
     channel
@@ -380,12 +308,10 @@ fn inbox_channel_owner(channel: &str) -> Option<&str> {
         .filter(|id| valid_identity(id))
 }
 
-/// How a register/presence subject carries the caller's identity.
-enum BoundIdentity {
-    /// Bound subject with a valid identity token.
-    Bound(String),
-    /// Legacy subject, allowed while `--require-bound-identity` is off.
-    Legacy,
-    /// Drop the message.
-    Drop,
+/// Audit fields for an event known only by the subject it arrived on.
+pub(super) fn on_subject(subject: &str) -> Fields<'_> {
+    Fields {
+        subject: Some(subject),
+        ..Default::default()
+    }
 }

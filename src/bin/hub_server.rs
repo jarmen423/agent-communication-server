@@ -45,6 +45,16 @@ async fn run_server(
     metrics: Arc<MetricsCollector>,
 ) -> Result<()> {
     let tenant = args.tenant_label()?;
+    // The audit log first: everything below can refuse or drop something.
+    let audit_dest = args.audit_destination()?;
+    let audit = nats_hub::audit::global();
+    audit
+        .install(&audit_dest)
+        .with_context(|| format!("cannot open the audit log {audit_dest:?}"))?;
+    if let Some(tenant) = &tenant {
+        audit.set_tenant(tenant);
+    }
+    let agent_liveness = args.agent_liveness()?;
     let writers = args.manifest_writers()?;
     if !writers.is_empty() && !args.require_bound_identity {
         anyhow::bail!("--manifest-writer requires --require-bound-identity");
@@ -166,7 +176,8 @@ async fn run_server(
         .with_ws_events(ws_tx)
         .with_require_bound_identity(args.require_bound_identity)
         .with_manifest(manifest.clone())
-        .with_tenant(tenant.clone());
+        .with_tenant(tenant.clone())
+        .with_agent_liveness(agent_liveness);
     if args.durable {
         let path = args.delivery_config.clone().or_else(|| {
             std::env::var_os("NATS_HUB_DELIVERY_CONFIG")
