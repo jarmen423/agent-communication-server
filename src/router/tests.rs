@@ -412,6 +412,28 @@ async fn destinations_are_always_literal_subjects() {
 }
 
 #[tokio::test]
+async fn router_clock_dates_every_routed_envelope() {
+    // Regression: `meta.timestamp` came from the sender. History is ordered
+    // and paged by it, so year-2099 rows sat above everyone's history, and
+    // 1000 rows with one timestamp stalled the scoped paging cursor.
+    let core = RouterCore::new();
+    let forged = chrono::DateTime::parse_from_rfc3339("2099-01-01T00:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    for (subject, to) in [("hub.pub.alice.chat", Some("bob")), ("hub.send.chat", None)] {
+        let mut env = Envelope::new("alice", "chat", MessageKind::Message, json!({}));
+        env.meta.to = to.map(String::from);
+        env.meta.timestamp = forged;
+        let before = chrono::Utc::now();
+        let (_, routed, publish) = core.on_send(subject, &bytes(&env)).unwrap();
+        let after = chrono::Utc::now();
+        assert!(routed.meta.timestamp >= before && routed.meta.timestamp <= after);
+        let on_wire = Envelope::from_json_bytes(&publish).unwrap();
+        assert_eq!(on_wire.meta.timestamp, routed.meta.timestamp);
+    }
+}
+
+#[tokio::test]
 async fn bound_send_overwrites_meta_channel_from_subject() {
     let core = RouterCore::new();
     // body claims another channel; the subject decides

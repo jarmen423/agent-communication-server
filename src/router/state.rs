@@ -184,6 +184,12 @@ impl RouterCore {
         if env.meta.channel != channel {
             env.meta.channel = channel.to_string();
         }
+        // The router's clock dates what it routes. History is ordered and
+        // paged by `meta.timestamp`, and a sender could write any value: a
+        // year-2099 date pinned its rows above everyone's history, and 1000
+        // rows sharing one timestamp stopped the scoped-read paging cursor,
+        // so a non-admin `history.query` returned nothing past them.
+        env.meta.timestamp = chrono::Utc::now();
 
         match env.meta.to.as_deref() {
             Some(to) if !valid_identity(to) => {
