@@ -8,19 +8,43 @@
 ``--resource-url`` is the public URL clients use (the tunnel's https URL in
 the demo); tokens must be issued for exactly that resource. Run as many
 replicas as you like with the same arguments: they share no state.
+
+Abuse limits, the audit log and metrics are described in docs/REMOTE_MCP.md
+("Abuse limits") and docs/AUDIT_LOG.md. Every limit flag also reads
+``MCP_REMOTE_<NAME>`` (``--rate-limit`` is ``MCP_REMOTE_IDENTITY_RATE``); the
+flag wins, and ``0`` turns a limit off.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import logging
 import os
+import signal
 import sys
 from pathlib import Path
 
 import uvicorn
 
+from . import audit
 from .app import create_app
+from .limits import ENV_PREFIX, Limits
+from .metrics import parse_addr
+
+# flag → (Limits field, help)
+LIMIT_FLAGS = {
+    "--rate-limit": ("identity_rate", "requests/second per identity, sustained"),
+    "--rate-burst": ("identity_burst", "requests an idle identity may send at once"),
+    "--ip-rate-limit": ("ip_rate", "requests/second per client IP with no verified identity"),
+    "--ip-rate-burst": ("ip_burst", "burst for a client IP with no verified identity"),
+    "--max-body-bytes": ("max_body_bytes", "largest request body"),
+    "--max-streams": ("identity_streams", "requests/SSE streams in flight per identity"),
+    "--ip-max-streams": ("ip_streams", "requests in flight per client IP with no identity"),
+    "--max-total-streams": ("total_streams", "requests/SSE streams in flight, all callers"),
+    "--max-stream-secs": ("max_stream_secs", "longest one request/stream may stay open"),
+    "--body-timeout-secs": ("body_timeout_secs", "longest a client may take to send a body"),
+}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -36,7 +60,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--service-key-file", required=True,
                    help="shared secret for the control plane's credential API")
     p.add_argument("--access-log", action="store_true")
-    return p.parse_args(argv)
+
+    g = p.add_argument_group("abuse limits (0 = off; env MCP_REMOTE_<NAME>)")
+    defaults = Limits()
+    for flag, (name, text) in LIMIT_FLAGS.items():
+        default = getattr(defaults, name)
+        shown = f"{default:g}" if isinstance(default, float) else str(default)
+        g.add_argument(flag, dest=name, type=type(default), default=None, metavar="N",
+                       help=f"{text} (default {shown}; env {ENV_PREFIX}{name.upper()})")
+    g.add_argument("--forwarded-allow-ips", default=None, metavar="IPS",
+                   help="comma-separated proxy addresses whose X-Forwarded-For names the "
+                        "client IP (default: $FORWARDED_ALLOW_IPS, else 127.0.0.1,::1)")
+
+    o = p.add_argument_group("observability")
+    o.add_argument("--audit-log", default=os.environ.get(ENV_PREFIX + "AUDIT_LOG", "stderr"),
+                   metavar="DEST", help="security audit log as JSON lines: stderr (default), "
+                                        "stdout, off, or a file path (created 0600)")
+    o.add_argument("--metrics-addr", default=os.environ.get(ENV_PREFIX + "METRICS_ADDR"),
+                   metavar="HOST:PORT", help="serve Prometheus /metrics here (default: off). "
+                                             "Keep it off the public interface")
+    args = p.parse_args(argv)
+    try:
+        args.limits = limits_from(args)
+        if args.metrics_addr:
+            parse_addr(args.metrics_addr)
+    except ValueError as e:
+        p.error(str(e))
+    return args
+
+
+def limits_from(args: argparse.Namespace) -> Limits:
+    """Defaults, then ``MCP_REMOTE_*``, then flags."""
+    flags = {name: getattr(args, name) for name, _ in LIMIT_FLAGS.values()
+             if getattr(args, name) is not None}
+    return dataclasses.replace(Limits.from_env(), **flags)
+
+
+def _exit_cleanly(signum: int, frame: object) -> None:
+    raise SystemExit(0)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -46,14 +107,32 @@ def main(argv: list[str] | None = None) -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     # The MCP SDK logs every request (and stateless "session" teardown) at INFO.
     logging.getLogger("mcp").setLevel(logging.WARNING)
+    # sse-starlette logs every response chunk (tool results) at DEBUG.
+    logging.getLogger("sse_starlette").setLevel(logging.WARNING)
     service_key = Path(args.service_key_file).read_text().strip()
     app = create_app(resource_url=args.resource_url, issuer=args.issuer,
                      nats_url=args.nats_url, cp_url=args.cp_url or args.issuer,
-                     service_key=service_key, jwks_url=args.jwks_url)
+                     service_key=service_key, jwks_url=args.jwks_url,
+                     limits=args.limits, metrics_addr=args.metrics_addr)
+    audit.configure_sink(args.audit_log, app.state.metrics)
+    lim = args.limits
     print(f"[mcp-remote] serving {args.resource_url} (issuer {args.issuer}, "
           f"NATS {args.nats_url})", file=sys.stderr)
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning",
-                access_log=args.access_log)
+    print(f"[mcp-remote] limits: identity {lim.identity_rate:g}/s burst {lim.identity_burst}, "
+          f"ip {lim.ip_rate:g}/s burst {lim.ip_burst}, body {lim.max_body_bytes} B, streams "
+          f"{lim.identity_streams}/identity {lim.ip_streams}/ip {lim.total_streams} total; "
+          f"audit log: {args.audit_log}; metrics: {args.metrics_addr or 'off'}",
+          file=sys.stderr)
+    # uvicorn stops gracefully on SIGTERM, then raises the signal again for
+    # whatever handler was installed before it. The default one would end the
+    # process there, before the audit log's writer thread is flushed.
+    signal.signal(signal.SIGTERM, _exit_cleanly)
+    try:
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning",
+                    access_log=args.access_log,
+                    forwarded_allow_ips=args.forwarded_allow_ips)
+    finally:
+        audit.close_sink()
 
 
 if __name__ == "__main__":

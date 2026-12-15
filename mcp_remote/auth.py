@@ -6,11 +6,16 @@ resource URL, RFC 8707), expiry and the ``acs:hub`` scope. The tenant and
 identity the call acts as come only from the verified ``acs_tenant`` /
 ``acs_identity`` claims. The JWKS is cached and refetched (at most every
 30 s) when a token names an unknown key, so key rotation works.
+
+Why a token was refused is kept for the audit log (``guard.py``) as one of
+the ``auth_failure`` reasons of ``audit.CATALOG``. The client is told only
+``invalid_token``; the reason and the token never go into a response.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import time
 from typing import Any
@@ -18,7 +23,9 @@ from typing import Any
 import httpx
 import jwt
 from jwt import PyJWK
+from mcp.server.auth.middleware.bearer_auth import BearerAuthBackend
 from mcp.server.auth.provider import AccessToken
+from starlette.requests import HTTPConnection
 
 import nats_connect
 
@@ -27,11 +34,58 @@ log = logging.getLogger("mcp_remote.auth")
 TENANT_CLAIM = "acs_tenant"
 IDENTITY_CLAIM = "acs_identity"
 JWKS_MIN_REFRESH = 30.0
+MAX_TOKEN_CHARS = 8192  # our tokens are ~600; nothing longer is parsed
+
+# ASGI scope key holding why this request's credential was refused.
+AUTH_FAILURE_KEY = "mcp_remote.auth_failure"
+
+# (reason, kid) of the token the current task last refused.
+_refused: contextvars.ContextVar[tuple[str, str | None] | None] = contextvars.ContextVar(
+    "mcp_remote_refused", default=None)
+
+# Most specific first: InvalidSignatureError is a DecodeError.
+_JWT_REASONS: tuple[tuple[type[Exception], str], ...] = (
+    (jwt.ExpiredSignatureError, "expired"),
+    (jwt.ImmatureSignatureError, "not_yet_valid"),
+    (jwt.InvalidIssuedAtError, "not_yet_valid"),
+    (jwt.InvalidAudienceError, "wrong_audience"),
+    (jwt.InvalidIssuerError, "wrong_issuer"),
+    (jwt.MissingRequiredClaimError, "invalid_claims"),
+    (jwt.InvalidSignatureError, "invalid_signature"),
+)
+
+
+def _refuse(reason: str, kid: str | None = None) -> None:
+    _refused.set((reason, kid))
+    return None
 
 
 class HubAccessToken(AccessToken):
     tenant: str
     identity: str
+
+
+class AuditedBearerBackend(BearerAuthBackend):
+    """The SDK's bearer backend, recording why a credential was refused in
+    the ASGI scope (``AUTH_FAILURE_KEY``) for the audit log."""
+
+    async def authenticate(self, conn: HTTPConnection):  # noqa: ANN201 - SDK signature
+        header = conn.headers.get("authorization")
+        _refused.set(None)
+        result = await super().authenticate(conn)
+        if result is None:
+            if not header:
+                reason, kid = "missing_token", None
+            elif not header.lower().startswith("bearer "):
+                reason, kid = "malformed_header", None
+            else:
+                # None here: the SDK refused a token the verifier accepted
+                # (expired within the verifier's leeway, or a resource mismatch).
+                reason, kid = _refused.get() or ("rejected", None)
+            conn.scope[AUTH_FAILURE_KEY] = reason
+            if kid is not None:
+                conn.scope[AUTH_FAILURE_KEY + ".kid"] = kid
+        return result
 
 
 class JwksTokenVerifier:
@@ -73,30 +127,33 @@ class JwksTokenVerifier:
         return self._keys.get(kid)
 
     async def verify_token(self, token: str) -> HubAccessToken | None:
+        if len(token) > MAX_TOKEN_CHARS:
+            return _refuse("malformed_token")
         try:
             kid = jwt.get_unverified_header(token).get("kid")
         except jwt.PyJWTError:
-            return None
+            return _refuse("malformed_token")
         if not isinstance(kid, str):
-            return None
+            return _refuse("malformed_token")
         key = await self._key(kid)
         if key is None:
-            return None
+            return _refuse("unknown_key", kid)
         try:
             claims = jwt.decode(
                 token, key, algorithms=["EdDSA"], issuer=self.issuer,
                 audience=self.resource, leeway=5,
                 options={"require": ["exp", "iat", "iss", "sub", "aud"]})
-        except jwt.PyJWTError:
-            return None
+        except jwt.PyJWTError as e:
+            return _refuse(next((reason for kind, reason in _JWT_REASONS
+                                 if isinstance(e, kind)), "malformed_token"))
         scopes = str(claims.get("scope", "")).split()
         tenant, identity = claims.get(TENANT_CLAIM), claims.get(IDENTITY_CLAIM)
         if not isinstance(tenant, str) or not isinstance(identity, str):
-            return None
+            return _refuse("invalid_claims")
         try:
             nats_connect.validate_identity(identity)
         except ValueError:
-            return None
+            return _refuse("invalid_identity")
         # jwt.decode checked aud against this resource above.
         return HubAccessToken(
             token=token, client_id=str(claims.get("client_id", "")), scopes=scopes,

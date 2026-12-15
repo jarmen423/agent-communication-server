@@ -6,6 +6,10 @@ publish and query as the token's identity. The remote-only handlers below
 keep no state between calls; they read results and inboxes back from
 JetStream (``stored.py``). Every call is validated against the tool's strict
 schema (``hub_validate``) and every result is size-capped.
+
+Each call is counted (``mcp_remote_tool_calls_total``), and a call that names
+another identity in ``from`` is audited as ``acl_denied`` before the shared
+handler refuses it.
 """
 
 from __future__ import annotations
@@ -28,6 +32,15 @@ MAX_RESULT_CHARS = 120_000  # whole tool result; claude.ai caps at ~150k
 
 # The verified access token of the current call (set by app.bind).
 current_token: contextvars.ContextVar[Any] = contextvars.ContextVar("mcp_remote_token")
+# The endpoint's GuardState (metrics + audit log) for the current call, or
+# None when a handler runs outside the HTTP app (unit tests).
+current_state: contextvars.ContextVar[Any] = contextvars.ContextVar(
+    "mcp_remote_state", default=None)
+
+
+def _who() -> dict:
+    tok = current_token.get(None)
+    return {"identity": getattr(tok, "identity", None), "tenant": getattr(tok, "tenant", None)}
 
 
 def _ok(data: dict) -> dict:
@@ -115,9 +128,16 @@ async def _cancel_task(args: dict) -> dict:
 
 async def _read_inbox(args: dict) -> dict:
     nc = await conn.get_nc()
+    state = current_state.get()
+
+    def dropped() -> None:  # an undecodable DM was acked without being shown
+        if state is not None:
+            state.audit.emit("message_dropped", "undecodable_inbox", tool="read_inbox",
+                             **_who())
+
     out = await stored.read_inbox(nc, conn.identity(), limit=int(args.get("limit", 20)),
                                   wait_secs=float(args.get("wait_secs", 0)),
-                                  max_chars=100_000)
+                                  max_chars=100_000, on_drop=dropped)
     return _ok({"identity": conn.identity(), **out})
 
 
@@ -165,6 +185,25 @@ def _capped(name: str, handler):
     return run
 
 
+def _observed(name: str, handler):
+    """Count the call and audit an attempt to act as another identity."""
+    async def run(args: dict) -> dict:
+        state = current_state.get()
+        if state is None:
+            return await handler(args)
+        if conn.is_bound() and conn.check_from_arg(args) is not None:
+            state.audit.emit("acl_denied", "identity_override", tool=name, **_who())
+        try:
+            result = await handler(args)
+        except Exception:
+            state.metrics.tool_call(name, False)
+            raise
+        state.metrics.tool_call(name, bool(result.get("ok", True)))
+        return result
+
+    return run
+
+
 _RAW = {
     **{name: STDIO_HANDLERS[name] for name in SHARED if name != "close_session"},
     "close_session": _close_session,
@@ -178,4 +217,5 @@ _RAW = {
     "session_replies": _session_replies,
 }
 
-HANDLERS = {name: _capped(name, h) for name, h in validated_handlers(TOOLS, _RAW).items()}
+HANDLERS = {name: _observed(name, _capped(name, h))
+            for name, h in validated_handlers(TOOLS, _RAW).items()}
