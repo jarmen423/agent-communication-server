@@ -1,9 +1,11 @@
 name: release
 
-# Builds release binaries for linux x86_64, linux arm64 and macOS arm64,
-# packages them (plus the Python remote-worker bundle) with SHA256SUMS, smoke-
-# tests both installers against the packaged assets, and — only for a pushed
-# `v*` tag — attaches everything to a GitHub Release.
+# Builds release binaries for linux x86_64, linux arm64, macOS arm64 and
+# Windows x86_64 (client CLIs only), packages them (plus the Python
+# remote-worker bundle) with SHA256SUMS, smoke-tests both installers against
+# the packaged assets, dry-runs the npm packages and the Homebrew formula
+# from those assets, and — only for a pushed `v*` tag — attaches everything
+# to a GitHub Release. Nothing is published to npm or to a tap from here.
 #
 #   tag push v*            → build + package + publish
 #   branch push (paths)    → dry run: build + package, never publish
@@ -21,6 +23,7 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "packaging/**"
+      - "Formula/**"
       - "scripts/install_remote.sh"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -110,9 +113,13 @@ jobs:
           - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
           - { target: aarch64-apple-darwin, os: macos-latest }   # arm64 runner
+          # Windows gets the Apache-2.0 client side only (acs + the client
+          # hub-* CLIs): hub-server embeds RocksDB and is not built there.
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, client_only: true }
     env:
       TARGET: ${{ matrix.target }}
       VERSION: ${{ needs.meta.outputs.version }}
+      CLIENT_ONLY: ${{ matrix.client_only && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -131,21 +138,31 @@ jobs:
       - name: Build (release, all bins incl. hub-tui)
         shell: bash
         run: |
-          source scripts/dev/lib.sh   # bindgen header fix when needed; ./target
-          cargo build --workspace --release --locked --bins --features tui --target "$TARGET"
+          if [[ -n "$CLIENT_ONLY" ]]; then
+            cargo build --release --locked -p acs -p nats-hub-client --bins \
+              --features nats-hub-client/tui --target "$TARGET"
+          else
+            source scripts/dev/lib.sh   # bindgen header fix when needed; ./target
+            cargo build --workspace --release --locked --bins --features tui --target "$TARGET"
+          fi
 
       - name: Smoke-run every binary (--help)
         shell: bash
         run: |
           set -euo pipefail
           n=0
-          for b in target/"$TARGET"/release/acs target/"$TARGET"/release/hub-*; do
-            [[ -f "$b" && -x "$b" && "$(basename "$b")" != *.* ]] || continue
+          for b in target/"$TARGET"/release/acs* target/"$TARGET"/release/hub-*; do
+            base="$(basename "$b")"
+            # The binaries themselves: no cargo side files (.d, .pdb).
+            [[ -f "$b" && -x "$b" && ( "$base" != *.* || "$base" == *.exe ) ]] || continue
             "$b" --help >/dev/null
             n=$((n + 1))
           done
           echo "ran --help on $n binaries"
           (( n >= 15 ))
+          if [[ -n "$CLIENT_ONLY" ]]; then
+            [[ ! -e target/"$TARGET"/release/hub-server.exe ]]
+          fi
 
       - name: Package
         shell: bash
@@ -154,7 +171,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: bin-${{ matrix.target }}
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -178,7 +197,8 @@ jobs:
           packaging/release/package.sh remote-bundle "$VERSION" dist
           packaging/release/package.sh checksums dist
           cat dist/SHA256SUMS
-          test "$(wc -l < dist/SHA256SUMS)" -eq 4
+          # Three tarballs, the Windows zip and the remote bundle.
+          test "$(wc -l < dist/SHA256SUMS)" -eq 5
 
       - name: "Smoke: scripts/install_remote.sh from the packaged release"
         run: |
@@ -196,6 +216,38 @@ jobs:
           bash "$HOME/install.sh" "$HOME/remote" --from-release "$VERSION" \
             --release-base-url "file://$PWD/dist"
           cd "$HOME/remote" && .venv/bin/python remote_agent_adapter.py --help >/dev/null
+
+      # npm: stage the launcher and the four platform packages from the
+      # archives above (each checked against SHA256SUMS), `npm pack` them,
+      # install them from the tarballs with the network off and run acs.
+      # A dry run: nothing goes to the registry (docs/PACKAGING.md).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: "Dry run: npm packages (@agentmemorylabs/acs)"
+        run: |
+          packaging/npm/smoke.sh "$VERSION" dist npm-out
+          python3 -c "import json; m = json.load(open('npm-out/packed/manifest.json')); assert m['publishable'], m['missing']"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-out/packed/*
+          if-no-files-found: error
+          retention-days: 14
+
+      # Homebrew: the formula is rendered from SHA256SUMS and becomes a
+      # release asset. A copy pointing at ./dist is installed and tested with
+      # the runner's own Homebrew.
+      - name: "Dry run: Homebrew formula (acs.rb)"
+        run: |
+          packaging/homebrew/render_formula.py --version "$VERSION" \
+            --sha256sums dist/SHA256SUMS --output dist/acs.rb
+          ruby -c dist/acs.rb
+          packaging/homebrew/render_formula.py --version "$VERSION" \
+            --sha256sums dist/SHA256SUMS --base-url "file://$PWD/dist" --output "$RUNNER_TEMP/acs.rb"
+          packaging/release/brew_smoke.sh "$RUNNER_TEMP/acs.rb"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -218,9 +270,67 @@ jobs:
             fi
           } >>"$GITHUB_STEP_SUMMARY"
 
+  # The launcher and the formula on the platforms `assemble` can't run:
+  # npm's bin shim (acs.cmd on Windows) and Homebrew on macOS.
+  install-smoke:
+    name: install smoke (${{ matrix.os }})
+    needs: [meta, assemble]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-packed
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist
+
+      - name: npm install from the tarballs, offline, and run acs
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            macOS) platform=darwin-arm64 ;;
+            Windows) platform=win32-x64 ;;
+          esac
+          npm_version="${VERSION#v}"
+          mkdir smoke && cd smoke
+          npm install --prefix . --offline --no-audit --no-fund \
+            "../npm-packed/agentmemorylabs-acs-$platform-$npm_version.tgz" \
+            "../npm-packed/agentmemorylabs-acs-$npm_version.tgz"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            reported="$(cmd //c "node_modules\\.bin\\acs.cmd --version")"
+          else
+            reported="$(node_modules/.bin/acs --version)"
+          fi
+          echo "acs --version through the npm bin: $reported"
+          [[ "$reported" == "acs "* ]]
+
+      - name: Homebrew formula (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          packaging/homebrew/render_formula.py --version "$VERSION" \
+            --sha256sums dist/SHA256SUMS --base-url "file://$PWD/dist" --output "$RUNNER_TEMP/acs.rb"
+          packaging/release/brew_smoke.sh "$RUNNER_TEMP/acs.rb"
+
   publish:
     name: publish GitHub release
-    needs: [meta, assemble]
+    needs: [meta, assemble, install-smoke]
     if: needs.meta.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:

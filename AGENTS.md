@@ -70,7 +70,8 @@ crates/client/src/
 └── bin/                     — every hub-* CLI except hub-server and hub-admin
 src/
 ├── lib.rs                   — server modules + compatibility client re-exports
-├── router.rs, router/       — control plane, routing, bounded async mirror
+├── audit.rs, audit/         — security audit log (JSON lines) + nats_hub_security_events_total
+├── router.rs, router/       — control plane, routing, bounded async mirror, presence (join/leave)
 ├── query_api.rs, query_api/ — dispatch, authz, handlers, scoped reads and stats
 ├── orchestrator/            — persisted wave state machine and worker orchestration
 ├── storage/                 — Storage trait, SurrealDB backend, retention, backup
@@ -121,6 +122,8 @@ mcp_server/                — CANONICAL orchestrator MCP server (edit here)
     hub_origin.py              what the MCP server reports (env, clientInfo, host session file)
     hooks/session_start.py, skills/nats-hub/SKILL.md
 mcp_remote/                — hosted remote MCP endpoint (streamable HTTP + OAuth, stateless over JetStream; docs/REMOTE_MCP.md)
+    guard.py, limits.py        per-identity / per-IP token buckets, body cap, stream caps (429 + Retry-After)
+    audit.py, metrics.py       security audit log + Prometheus counters (docs/AUDIT_LOG.md)
 stub_control_plane/        — DEV-ONLY OAuth authorization server + NATS credential minting for mcp_remote (and later `acs`)
 claude-code-plugin/, codex-plugin/, hermes-plugin/   — generated copies: scripts/dev/sync_plugins.sh (--check in tests)
 .claude-plugin/marketplace.json, .agents/plugins/    — marketplace manifests
@@ -135,9 +138,11 @@ scripts/install_remote.sh  — install client CLIs from a GitHub release (sha256
 scripts/dogfood_*.sh       — auth/TLS end-to-end dogfood scripts
 packaging/remote/          — thin Python bundle for remote workers (FILES.txt + install.sh)
 packaging/release/         — release asset packaging (used by .github/workflows/release.yml)
+packaging/npm/             — @agentmemorylabs/acs: launcher (acs/), build.py, smoke.sh (dry run; docs/PACKAGING.md)
+packaging/homebrew/, Formula/ — formula renderer (from SHA256SUMS) and the rendered Formula/acs.rb
 deploy/systemd/, config/   — unit files, nats-server configs (prod example, TLS example)
 LICENSE, LICENSING.md, REUSE.toml, LICENSES/ — licensed by path: Apache-2.0 client, BUSL-1.1 server
-.github/workflows/         — ci.yml (every push), release.yml (v* tags; dry runs)
+.github/workflows/         — ci.yml (every push; client crates also on macOS + Windows), release.yml (v* tags; dry runs)
 docs/                      — living docs; docs/archive/ = finished plans and handoffs
 ```
 
@@ -152,6 +157,7 @@ docs/                      — living docs; docs/archive/ = finished plans and h
 - **`Storage`**: persistence trait: agents, envelopes, threads (`get_thread[_bounded]`, `list_pending`), sessions, waves, `migrate()`, `ping()`. The default implementation is **`SurrealStorage`** (SurrealDB v2 embedded on RocksDB). It always sits behind the trait (the BSL safeguard for **SurrealDB's** license).
 - **`ApiClient`**: request-reply client for `hub.api.<op>`: `agent.*`, `envelope.get`, `history.query`, `thread.*`, `session.*`, `wave.*`, `stats.*`.
 - **`MetricsCollector`**: live counters and histograms behind `hub-server --metrics-addr`. It's always compiled, even in `no-storage`.
+- **`audit`** (`nats_hub::audit`): every refusal and drop is one `audit::emit(Reason, Fields)`. That counts it in `nats_hub_security_events_total{event,reason}` and writes a JSON line to `--audit-log`. `Reason` is a closed enum and `Fields` a fixed struct. See `docs/AUDIT_LOG.md`.
 
 ## Build & Run
 
@@ -197,8 +203,8 @@ Manual commands (against a running stack):
 | *every `hub-*` CLI* | `--nats-url` defaults to `$NATS_URL`, then `nats://127.0.0.1:4222`. The sender identity (`--from`, or `--identity` on `hub-worker`/`hub-register`) defaults to `$NATS_HUB_IDENTITY`. On hosted ACS run them under `acs exec <id> --`. |
 | `acs login [--device-name NAME]`, `acs logout/status/up/down`, `acs tenant list/use <tenant>` | Device login (default server: hosted ACS, `https://acs.agentmemorylabs.com`; `--server`/`ACS_SERVER` for self-host and dev), status and per-identity credential renewal |
 | `acs agent add <id> [--role R] [--provider CLIENT] --tenant <slug>`, `acs agent rm <id> [--tenant <slug>]`, `acs mcp install claude\|codex\|hermes`, `acs worker run <backend> --identity ID -- ARGS` | Manage device identities and connect local agents. `--provider` becomes `origin.agent`; `mcp install` sets it for an identity it adds (docs/ACS_CONNECTOR.md) |
-| `acs env [--tenant SLUG] ID`, `acs exec [--tenant SLUG] ID -- CMD [ARGS…]` | Print `export` lines for, or run `CMD` with, that identity's `NATS_URL`, `NATS_CREDENTIALS_FILE`, `NATS_HUB_IDENTITY` and selected `ACS_TENANT` (other `NATS_*` auth vars stripped) |
-| `hub-server [--db-path PATH] [--metrics-addr ADDR] [--ws-addr ADDR --static-dir DIR] [--tenant LABEL] [--manifest-writer ID]` | Router + query API; optional Prometheus `/metrics` and WS bridge/visualizer; `--tenant` is stamped as `origin.tenant`, `--manifest-writer` may write the identity manifest (needs `--db-path`) |
+| `acs env [--tenant SLUG] [--shell posix\|powershell] ID`, `acs exec [--tenant SLUG] ID -- CMD [ARGS…]` | Print `export` lines (PowerShell `$env:` lines on Windows) for, or run `CMD` with, that identity's `NATS_URL`, `NATS_CREDENTIALS_FILE`, `NATS_HUB_IDENTITY` and selected `ACS_TENANT` (other `NATS_*` auth vars stripped) |
+| `hub-server [--db-path PATH] [--metrics-addr ADDR] [--audit-log DEST] [--agent-liveness-secs N] [--ws-addr ADDR --static-dir DIR] [--tenant LABEL] [--manifest-writer ID]` | Router + query API; optional Prometheus `/metrics` and WS bridge/visualizer; `--audit-log` is the security audit log (`stderr`, `stdout`, `off` or a file; `docs/AUDIT_LOG.md`); `--tenant` is stamped as `origin.tenant`, `--manifest-writer` may write the identity manifest (needs `--db-path`) |
 | `hub-admin manifest put/remove/sync/get/list --as ID` | Drive the identity manifest as the writer. API admins can only `get`/`list` on a hub with a writer, and can use every subcommand on a hub without one (`--as` falls back to `NATS_HUB_IDENTITY`; `docs/PROVENANCE.md`) |
 | `hub-publish --channel CH [--to AGENT] [--kind KIND] [--from ID] --message MSG` | Send a message (broadcast or DM) |
 | `hub-observe [--channel CH]` | Watch messages (read-only, live) |
@@ -256,6 +262,9 @@ over `wss://` (or `tls://`/`nats://` on a trusted network).
 ## Conventions
 
 - **Accept policy**: a hub with a manifest writer gates every DM; unknown or removed targets fail closed. See `docs/ACCEPT_POLICY.md`.
+- **Audit**: a new refusal or drop gets an `audit::emit` (Rust) or `AuditLog.emit` (`mcp_remote`) with a reason from the closed catalog, and a row in `docs/AUDIT_LOG.md`. Never put a payload, a token or a credential in an audit field.
+- **File modes**: tests and packaging must pass under `umask 077` (`make test-umask`). `mkdir(mode=…)` is masked by the umask; use `chmod` when a mode matters.
+- **Platforms**: `acs` and `crates/client` build and run on Linux, macOS and Windows. Keep Unix-only calls behind `#[cfg(unix)]` and put platform differences in `crates/acs/src/platform.rs`. `hub-server` is Unix only.
 - **Identity**: set once at connect and stamped on every envelope. Never put it in payloads. The MCP server takes it from `NATS_HUB_IDENTITY`, never from tool arguments.
 - **Wire format**: JSON `Envelope`s. Payloads are free-form JSON. `meta.origin` is optional and omits null fields, so read it with a default. Clients may send only `meta.origin.reported`.
 - **Self-reported provenance**: clients fill `meta.origin.reported` only with values they actually know; leave a key out when unknown, and never fail a send or a hook over it. `NATS_HUB_REPORTED_SESSION`, `NATS_HUB_REPORTED_MODEL` and `NATS_HUB_REPORTED_MODEL_PROVIDER` work for every local client. Clients only trim values; the hub applies the caps. See `docs/PROVENANCE.md`.
@@ -274,16 +283,19 @@ over `wss://` (or `tls://`/`nats://` on a trusted network).
 make test        # both suites
 make test-rust   # = scripts/dev/with_stack.sh cargo test --workspace --features tui
 make test-py     # = scripts/dev/with_stack.sh .venv/bin/python -m pytest -q tests/python
+make test-umask  # Python suite + the acs crate under umask 077
+make check-windows # clippy for x86_64-pc-windows-gnu (acs + client crate; needs mingw-w64)
 ```
 
 `with_stack.sh` starts a private `nats-server` on a random port and a `hub-server`
 with a temp DB, then exports `NATS_URL` and `NATS_HUB_TEST_STACK=1`. Without
 it, NATS-dependent Rust tests skip and Python `live` tests are skipped.
 
-At the time of writing (2026-10-21), `main` has about **300 Rust tests** and
-about **425 Python tests**. CI (`.github/workflows/ci.yml`) runs fmt, clippy,
-build, the full suite in three modes (default, `make test-bound`,
-`make test-durable`), the `no-storage`/client-dependency check, `reuse lint`,
+At the time of writing (2026-12-15) there are about **530 Rust tests** and
+about **690 Python tests**. CI (`.github/workflows/ci.yml`) runs fmt, clippy
+(`-D warnings`), build, the full suite in three modes (default, `make test-bound`,
+`make test-durable`), `make test-umask`, the client crates on macOS and
+Windows, the `no-storage`/client-dependency check, `reuse lint`,
 the operator-mode suite (tenant isolation, credential expiry), the remote MCP
 e2e (`make test-remote-mcp`), the `acs` e2e (`make test-acs`) and the
 visualizer Playwright smoke test on every push. `scripts/dogfood_hosted.sh`
@@ -298,14 +310,18 @@ runs the whole hosted flow locally.
 | `ws_bridge.rs` | Static-path traversal, Origin allowlist, WS token auth |
 | `analytics.rs`, `metrics_tests.rs`, `events.rs`, `hub_connect_opts.rs` | Analytics, live metrics, event formatting, connect options |
 | `manifest_ops.rs`, `provenance_live.rs` | Identity manifest API ops and their gate; `meta.origin` on broadcasts and DMs, history filters, the durable stored copy (live NATS) |
+| `audit_events.rs`, `audit_in_process.rs` | Audit lines and `nats_hub_security_events_total` on a real hub-server (one event of each class, presence, replay); exact counts for query-API and lock denials |
 
 Python (`tests/python/`): `test_runtime_contract.py` (reply contract),
 `test_worker_{claude,codex,headless,acp,supervisor}.py` (fake-CLI backend
 tests), `test_mcp_server.py` / `test_mcp_followups.py` (MCP server),
 `test_smoke.py` (live echo round trip), `test_origin_live.py` (`meta.origin` as a
-Python dict, live), and `test_install_release.py` /
-`test_licensing.py` (release installers, license map). Fake CLIs live
-in `tests/python/fixtures/`.
+Python dict, live), `test_install_release.py` /
+`test_licensing.py` (release installers, license map),
+`test_remote_mcp_{limits,abuse,audit,flood}.py` (the remote endpoint's limits,
+audit log and a flood against a live process) and
+`test_packaging_{dist,launcher}.py` (archive modes, the npm packages and
+launcher, the Homebrew formula). Fake CLIs live in `tests/python/fixtures/`.
 
 ## Feature Flags
 
@@ -350,6 +366,8 @@ The client has no default features or storage feature. All its CLIs, including
 - `docs/OPEN_DECISIONS.md`: owner decisions blocking the hosted beta (H-2/H-3)
 - `docs/PROVENANCE.md`: message provenance (`meta.origin`) and the identity manifest
 - `docs/DELIVERY.md`: durable delivery (JetStream, `--durable`)
-- `docs/REMOTE_MCP.md`: remote MCP endpoint for web chat apps (claude.ai, ChatGPT, Grok) + dev stub control plane
+- `docs/REMOTE_MCP.md`: remote MCP endpoint for web chat apps (claude.ai, ChatGPT, Grok) + dev stub control plane; abuse limits
+- `docs/AUDIT_LOG.md`: security audit log and security counters (hub-server and the remote MCP endpoint)
+- `docs/PACKAGING.md`: npm, Homebrew and Windows
 - `docs/archive/`: finished phase plans and handoffs (historical; see its README)
 - `LICENSING.md`: the license split by path (Apache-2.0 client, BUSL-1.1 server); `REUSE.toml` is the machine-readable map

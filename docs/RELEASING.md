@@ -11,17 +11,22 @@ Nothing is built or published from a laptop.
 | `nats-hub-<tag>-x86_64-unknown-linux-gnu.tar.gz` | Every `hub-*` binary (`hub-server`, `hub-delegate`, `hub-tui`, …), `README.md`, and the license files (`LICENSE`, `NOTICE`, `LICENSING.md`, `LICENSES/`). `hub-server` and `hub-admin` are BUSL-1.1, the rest Apache-2.0 (see [`LICENSING.md`](../LICENSING.md)) |
 | `nats-hub-<tag>-aarch64-unknown-linux-gnu.tar.gz` | Same, linux arm64 |
 | `nats-hub-<tag>-aarch64-apple-darwin.tar.gz` | Same, macOS Apple Silicon |
+| `nats-hub-<tag>-x86_64-pc-windows-msvc.zip` | Windows x86_64, client side only: `acs.exe` and the client `hub-*.exe` (no `hub-server`, no `hub-admin`), `README.md` and the license files |
 | `nats-hub-remote-<tag>.tar.gz` | Python remote-worker bundle (Apache-2.0): the files in `packaging/remote/FILES.txt` plus `install.sh` and the license files |
-| `SHA256SUMS` | `sha256  filename` for every tarball above |
+| `SHA256SUMS` | `sha256  filename` for every archive above |
+| `acs.rb` | The Homebrew formula for this release, rendered from `SHA256SUMS` ([`PACKAGING.md`](PACKAGING.md)) |
 
-Each tarball unpacks to one directory named like the tarball. The Linux
+Each archive unpacks to one directory named like the archive. The Linux
 binaries are built on Ubuntu 22.04 and need glibc 2.35 or newer (Ubuntu 22.04+,
 Debian 12+). The macOS binary is built on the `macos-latest` arm64 runner. No
 Intel-mac build is published; the installer falls back to a source build there.
+File modes inside an archive are fixed (directories and executables `0755`,
+everything else `0644`), whatever the umask of the machine that packaged it.
 
 Binaries are built with `cargo build --workspace --release --locked --bins --features tui`
-and stripped (`CARGO_PROFILE_RELEASE_STRIP=symbols`). Each one is smoke-run
-with `--help` on its own platform before it's packaged.
+(Windows: `-p acs -p nats-hub-client` only) and stripped
+(`CARGO_PROFILE_RELEASE_STRIP=symbols`). Each one is smoke-run with `--help`
+on its own platform before it's packaged.
 
 ## Cut a release
 
@@ -37,10 +42,16 @@ with `--help` on its own platform before it's packaged.
    git push origin v0.2.0
    ```
 
-4. The workflow runs `plan` → `build` (three native runners in parallel) →
-   `assemble` (remote bundle, `SHA256SUMS`, installer smoke tests) → `publish`.
+4. The workflow runs `plan` → `build` (four native runners in parallel) →
+   `assemble` (remote bundle, `SHA256SUMS`, installer smoke tests, the npm
+   and Homebrew dry runs) → `install-smoke` (the npm tarballs on macOS and
+   Windows, the formula on macOS) → `publish`.
    `publish` creates the GitHub Release with generated notes. A tag with a `-`
    (`v0.2.0-rc.1`) is marked as a pre-release.
+5. Move the Homebrew tap: download `acs.rb` from the release, copy it to
+   `Formula/acs.rb` and commit it to `main`.
+6. Optional: publish the npm packages from the run's `npm-packages` artifact
+   ([`PACKAGING.md`](PACKAGING.md#npm)). The pipeline never publishes to npm.
 
 If a tag run fails after the tag is pushed, fix the problem on `main`, then
 either move the tag or re-run the release. To re-run, dispatch the workflow
@@ -50,7 +61,8 @@ either move the tag or re-run the release. To re-run, dispatch the workflow
 ## Dry runs (no tag, nothing published)
 
 - **On every push** to a branch that touches `release.yml`, `packaging/**`,
-  `scripts/install_remote.sh`, `Cargo.toml`, `Cargo.lock` or `crates/client/**`, the full pipeline
+  `Formula/**`, `scripts/install_remote.sh`, `Cargo.toml`, `Cargo.lock`,
+  `crates/client/**`, `crates/acs/**` or `mcp_server/**`, the full pipeline
   runs except `publish`.
 - **Manually:**
 
