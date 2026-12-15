@@ -128,8 +128,7 @@ pub async fn up(root: &Path) -> Result<()> {
     let exe = std::env::current_exe()?;
     if cfg!(target_os = "linux") {
         let unit = local::home()?.join(".config/systemd/user/acs.service");
-        let contents = format!("[Unit]\nDescription=ACS device credential manager\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart={} up --foreground\nEnvironment={}\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n",
-            systemd_quote(&exe.to_string_lossy()), systemd_quote(&format!("ACS_HOME={}", root.display())));
+        let contents = systemd_unit(&exe.to_string_lossy(), &root.display().to_string())?;
         local::atomic(&unit, contents.as_bytes())?;
         for args in [
             vec!["--user", "daemon-reload"],
@@ -172,14 +171,25 @@ pub async fn up(root: &Path) -> Result<()> {
     Ok(())
 }
 
-// systemd expands percent specifiers even inside quoted arguments.
-fn systemd_quote(s: &str) -> String {
-    format!(
+/// The user unit that runs `<exe> up --foreground` for this `ACS_HOME`.
+fn systemd_unit(exe: &str, root: &str) -> Result<String> {
+    Ok(format!("[Unit]\nDescription=ACS device credential manager\nAfter=network-online.target\n\n[Service]\nType=simple\nExecStart={} up --foreground\nEnvironment={}\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n",
+        // ExecStart= substitutes `$VAR` (`$$` is a `$`); Environment= doesn't.
+        systemd_quote(exe)?.replace('$', "$$"), systemd_quote(&format!("ACS_HOME={root}"))?))
+}
+
+// systemd expands percent specifiers even inside quoted arguments, and a
+// control character (a newline) would end the line and start a directive.
+fn systemd_quote(s: &str) -> Result<String> {
+    if s.chars().any(char::is_control) {
+        bail!("cannot write a systemd unit for a path with a control character");
+    }
+    Ok(format!(
         "\"{}\"",
         s.replace('\\', "\\\\")
             .replace('"', "\\\"")
             .replace('%', "%%")
-    )
+    ))
 }
 fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -198,7 +208,7 @@ pub async fn restart_after_upgrade(root: &Path) {
             let contents = std::fs::read_to_string(&unit)?;
             let expected = format!(
                 "Environment={}",
-                systemd_quote(&format!("ACS_HOME={}", root.display()))
+                systemd_quote(&format!("ACS_HOME={}", root.display()))?
             );
             if !contents.lines().any(|line| line == expected) {
                 bail!("installed user service belongs to another ACS_HOME");
@@ -262,3 +272,6 @@ pub async fn restart_after_upgrade(root: &Path) {
         eprintln!("WARNING: a running older credential daemon needs restarting ({e}); run acs up now to renew credentials");
     }
 }
+
+#[cfg(test)]
+mod tests;
