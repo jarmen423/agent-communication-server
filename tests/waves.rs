@@ -291,3 +291,54 @@ async fn wave_create_rejects_ids_that_are_not_one_token() {
         assert!(!r.ok, "{wave_id}/{task_id} should be rejected");
     }
 }
+
+#[tokio::test]
+async fn colliding_task_keys_never_return_another_waves_task() {
+    // Regression: tasks are stored under "<wave_id>:<task_id>", and ids could
+    // contain ':', so wave "V:lint" task "rust" overwrote wave "V" task
+    // "lint:rust" and a lookup of the victim's task returned the attacker's
+    // row (worker = attacker), which then passed the worker-owns-task check
+    // of `wave.update_task_status`. New ids can't contain ':'; rows stored
+    // before that must still never be read as another wave's task.
+    let storage = setup().await;
+    storage.create_wave(make_wave("V", "victim")).await.unwrap();
+    storage
+        .create_wave_task(make_task("V", "lint:rust", "victim-worker"))
+        .await
+        .unwrap();
+    storage
+        .create_wave(make_wave("V:lint", "attacker"))
+        .await
+        .unwrap();
+    storage
+        .create_wave_task(make_task("V:lint", "rust", "mallory"))
+        .await
+        .unwrap();
+    let victim = storage.get_wave_task("V", "lint:rust").await.unwrap();
+    assert!(
+        !matches!(&victim, Some(t) if t.worker == "mallory"),
+        "victim lookup returned the attacker's task: {victim:?}"
+    );
+    let own = storage
+        .get_wave_task("V:lint", "rust")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(own.worker, "mallory");
+    // And the API-level validation refuses such ids from now on.
+    for (wave, task) in [("V:lint", "rust"), ("V", "lint:rust")] {
+        let input = WaveTaskInput {
+            task_id: task.into(),
+            worker: "w".into(),
+            goal: "g".into(),
+            write_scope: vec![],
+            dependencies: vec![],
+            handoff_path: None,
+            verify_cmd: None,
+        };
+        assert!(
+            nats_hub::wave::validate_id("wave_id", wave).is_err()
+                || validate_tasks(&[input]).is_err()
+        );
+    }
+}

@@ -23,7 +23,18 @@ pub fn wave_task_session_id(wave_id: &str, task_id: &str) -> String {
 
 /// Check that `id` (a wave id or task id, named by `what`) is a single NATS
 /// token: non-empty, at most [`MAX_ID_LEN`] bytes, printable ASCII without
-/// whitespace, `.`, `*`, `>`, and without the `--` session separator.
+/// whitespace, `.`, `*`, `>` or `:`, without the `--` session separator, and
+/// not starting or ending with `-`.
+///
+/// The last two rules keep the joined forms injective, so two different
+/// (wave, task) pairs never share one:
+/// - [`wave_task_session_id`]: the first `--` in `<wave_id>--<task_id>` must
+///   start right after the wave id. Wave `a-` with task `b` and wave `a` with
+///   task `-b` were both session `a---b`, so a worker could resume one wave's
+///   session state for the other.
+/// - the storage key `<wave_id>:<task_id>`: wave `V:lint` with task `rust`
+///   overwrote wave `V`'s task `lint:rust`, letting another orchestrator
+///   take over that task's record and report its result.
 pub fn validate_id(what: &str, id: &str) -> Result<()> {
     if id.is_empty() {
         bail!("{what} must not be empty");
@@ -33,12 +44,15 @@ pub fn validate_id(what: &str, id: &str) -> Result<()> {
     }
     if let Some(c) = id
         .chars()
-        .find(|c| !c.is_ascii_graphic() || matches!(c, '.' | '*' | '>'))
+        .find(|c| !c.is_ascii_graphic() || matches!(c, '.' | '*' | '>' | ':'))
     {
-        bail!("{what} '{id}' contains {c:?}; ids must be one NATS token (no '.', '*', '>', whitespace)");
+        bail!("{what} '{id}' contains {c:?}; ids must be one NATS token (no '.', '*', '>', ':', whitespace)");
     }
     if id.contains(SESSION_ID_SEPARATOR) {
         bail!("{what} '{id}' must not contain '{SESSION_ID_SEPARATOR}' (it separates wave and task in session ids)");
+    }
+    if id.starts_with('-') || id.ends_with('-') {
+        bail!("{what} '{id}' must not start or end with '-' (session ids '<wave>{SESSION_ID_SEPARATOR}<task>' would be ambiguous)");
     }
     Ok(())
 }
@@ -60,6 +74,25 @@ mod tests {
     }
 
     #[test]
+    fn session_ids_are_unambiguous() {
+        // Regression: both pairs were session "a---b" before ids were barred
+        // from starting or ending with '-'.
+        assert_eq!(
+            wave_task_session_id("a-", "b"),
+            wave_task_session_id("a", "-b")
+        );
+        assert!(validate_id("wave_id", "a-").is_err());
+        assert!(validate_id("task_id", "-b").is_err());
+        // Same for the storage key "<wave>:<task>": ("V:lint", "rust") and
+        // ("V", "lint:rust") were both "V:lint:rust".
+        assert!(validate_id("wave_id", "V:lint").is_err());
+        assert!(validate_id("task_id", "lint:rust").is_err());
+        for id in ["a-b", "w-1", "T-1-2"] {
+            validate_id("id", id).unwrap();
+        }
+    }
+
+    #[test]
     fn rejects_ids_that_break_subjects_or_session_ids() {
         let long = "x".repeat(MAX_ID_LEN + 1);
         for id in [
@@ -71,6 +104,11 @@ mod tests {
             "tab\t",
             "a--b",
             "--",
+            "-",
+            "-a",
+            "a-",
+            "a:b",
+            ":",
             "é",
             long.as_str(),
         ] {

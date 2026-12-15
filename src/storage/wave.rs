@@ -381,7 +381,11 @@ pub async fn get_wave_task(
         .await?
         .check()?
         .take(0)?;
-    rows.into_iter().next().map(|r| r.to_record()).transpose()
+    // The key joins the ids with ':'. New ids can't contain ':', but rows
+    // stored before that could share a key; return only the row that really
+    // is (wave_id, task_id), never another wave's task.
+    let task = rows.into_iter().next().map(|r| r.to_record()).transpose()?;
+    Ok(task.filter(|t| t.wave_id == wave_id && t.task_id == task_id))
 }
 
 pub async fn list_wave_tasks(db: &Db, wave_id: &str) -> Result<Vec<WaveTaskRecord>> {
