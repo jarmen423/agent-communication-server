@@ -352,6 +352,66 @@ async fn oversize_recipient_is_dropped_not_published() {
 }
 
 #[tokio::test]
+async fn legacy_send_routes_by_subject_not_meta_channel() {
+    // Regression: the legacy path kept the self-asserted `meta.channel` and
+    // `finish_send` routed by it, so the payload chose the destination.
+    let core = RouterCore::new();
+    for claimed in ["inbox.victim", "a b", "x\ty", "*", "task.>", ""] {
+        let env = Envelope::new("legacy", claimed, MessageKind::Message, json!({}));
+        let (dest, routed, publish) = core.on_send("hub.send.chat", &bytes(&env)).unwrap();
+        assert_eq!(dest, "channel.chat", "meta.channel {claimed:?}");
+        assert_eq!(routed.meta.channel, "chat");
+        assert!(routed.meta.to.is_none());
+        assert_eq!(
+            Envelope::from_json_bytes(&publish).unwrap().meta.channel,
+            "chat"
+        );
+    }
+}
+
+#[tokio::test]
+async fn destinations_are_always_literal_subjects() {
+    // A bound channel token comes from the NATS subject, which may carry
+    // wildcards and control bytes (nats-server delivers `hub.pub.alice.*`
+    // like any publish); none of it may reach a router publish.
+    let metrics = Arc::new(crate::MetricsCollector::default());
+    let mut core = RouterCore::new();
+    core.metrics = Some(metrics.clone());
+    let env = Envelope::new("alice", "chat", MessageKind::Message, json!({}));
+    let long = format!(
+        "hub.pub.alice.{}",
+        "c".repeat(crate::protocol::subjects::MAX_SUBJECT_LEN)
+    );
+    let bad = [
+        "hub.pub.alice.*",
+        "hub.pub.alice.>",
+        "hub.pub.alice.inbox.*",
+        "hub.pub.alice.task.>",
+        "hub.pub.alice.a*b",
+        "hub.pub.alice.a\u{0}b",
+        "hub.pub.alice.a\u{7f}b",
+        "hub.pub.alice.caf\u{e9}",
+        long.as_str(),
+    ];
+    for subject in bad {
+        assert!(
+            core.on_send(subject, &bytes(&env)).is_none(),
+            "{subject:?} routed"
+        );
+    }
+    assert_eq!(
+        metrics
+            .router_invalid_subject_dropped_total
+            .load(std::sync::atomic::Ordering::Relaxed),
+        bad.len() as u64
+    );
+    let (dest, _, _) = core
+        .on_send("hub.pub.alice.task.abc-1", &bytes(&env))
+        .unwrap();
+    assert_eq!(dest, "channel.task.abc-1");
+}
+
+#[tokio::test]
 async fn bound_send_overwrites_meta_channel_from_subject() {
     let core = RouterCore::new();
     // body claims another channel; the subject decides

@@ -189,6 +189,34 @@ pub mod subjects {
     /// Default NATS request-reply inbox prefix.
     pub const INBOX_ROOT: &str = "_INBOX";
 
+    /// Longest subject the hub publishes to, in bytes: far below
+    /// nats-server's default `max_control_line` (4096 bytes), which bounds
+    /// the whole `HPUB <subject> <reply> <hdr> <total>` line, and above any
+    /// subject built from valid identities and wave/task ids.
+    pub const MAX_SUBJECT_LEN: usize = 1024;
+
+    /// True when `subject` is safe to publish to verbatim: 1 to
+    /// [`MAX_SUBJECT_LEN`] bytes of non-empty `.`-separated tokens made of
+    /// printable ASCII, with no `*` or `>` anywhere (a literal subject, never
+    /// a wildcard).
+    ///
+    /// The router checks every destination it computes with this, so nothing
+    /// a client sends makes hub-server publish whitespace (NATS refuses it;
+    /// under `--durable` the ingress message was retried forever), a
+    /// wildcard (delivered to every wildcard subscriber of that subtree),
+    /// control bytes, or a line long enough for nats-server to drop
+    /// hub-server's connection.
+    pub fn is_literal_subject(subject: &str) -> bool {
+        !subject.is_empty()
+            && subject.len() <= MAX_SUBJECT_LEN
+            && subject.split('.').all(|token| {
+                !token.is_empty()
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_graphic() && b != b'*' && b != b'>')
+            })
+    }
+
     /// Per-identity request-reply inbox prefix `_INBOX.<identity>`
     /// (contract C1). Clients connect with this prefix so their replies land
     /// under `_INBOX.<identity>.>`, the only inbox subtree the generated
@@ -268,6 +296,42 @@ mod tests {
             let err = require_valid_identity(&id).unwrap_err().to_string();
             assert!(err.contains("1 to 128"), "{err}");
         }
+    }
+
+    #[test]
+    fn literal_subjects_have_no_wildcards_whitespace_or_excess_length() {
+        use subjects::{is_literal_subject, MAX_SUBJECT_LEN};
+        for ok in [
+            "a",
+            "channel.inbox.bob",
+            "channel.task.4f0c-9",
+            "x.$JS.y",
+            "a:b@c",
+        ] {
+            assert!(is_literal_subject(ok), "{ok:?} rejected");
+        }
+        let long = "a".repeat(MAX_SUBJECT_LEN + 1);
+        for bad in [
+            "",
+            ".",
+            "a.",
+            ".a",
+            "a..b",
+            "a b",
+            "a\tb",
+            "a\r\nPUB x 1",
+            "a.*",
+            "a.>",
+            "a*b",
+            "a>b",
+            "a\u{0}",
+            "a\u{7f}",
+            "caf\u{e9}",
+            long.as_str(),
+        ] {
+            assert!(!is_literal_subject(bad), "{bad:?} accepted");
+        }
+        assert!(is_literal_subject(&"a".repeat(MAX_SUBJECT_LEN)));
     }
 
     #[test]

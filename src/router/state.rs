@@ -174,6 +174,16 @@ impl RouterCore {
                 channel_from_send_subject(subject)
             }
         };
+        // The subject decides where a send goes, on legacy subjects too (as
+        // `route_subject` documents). The legacy path used to keep the
+        // self-asserted `meta.channel`, which `finish_send` routes by, so a
+        // payload picked its own destination: `inbox.<id>` without `meta.to`
+        // (a DM stored as a public broadcast, skipping DM handling), or a
+        // channel with whitespace that NATS refuses, which the durable
+        // router NAKed and redelivered forever.
+        if env.meta.channel != channel {
+            env.meta.channel = channel.to_string();
+        }
 
         match env.meta.to.as_deref() {
             Some(to) if !valid_identity(to) => {
@@ -205,6 +215,19 @@ impl RouterCore {
         subject: &str,
         mut env: Envelope,
     ) -> Option<(String, Envelope, Vec<u8>)> {
+        let dest = route_channel(&env.meta.channel, &env);
+        // Only ever publish a literal subject of bounded length. A bound
+        // channel token can carry `*`, `>` or control bytes (NATS delivers
+        // `hub.pub.<id>.*` like any other publish), and an over-long or
+        // whitespace subject would cost hub-server its connection or, under
+        // `--durable`, retry forever. The durable router terminates a `None`.
+        if !subjects::is_literal_subject(&dest) {
+            warn!(%subject, id = %env.meta.id, dest_len = dest.len(), "destination is not a literal NATS subject, dropping");
+            if let Some(metrics) = &self.metrics {
+                metrics.record_invalid_subject_drop();
+            }
+            return None;
+        }
         let publish = self.encode_within_limit(subject, &mut env)?;
         if let Some(metrics) = &self.metrics {
             metrics.record(&env);
@@ -212,8 +235,6 @@ impl RouterCore {
         if !self.reserve_router_header {
             self.emit_ws(&env);
         }
-        let channel = &env.meta.channel;
-        let dest = route_channel(channel, &env);
         debug!(
             id = %env.meta.id,
             from = %env.meta.from,

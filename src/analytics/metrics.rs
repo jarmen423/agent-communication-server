@@ -128,6 +128,9 @@ pub struct MetricsCollector {
     /// Envelopes dropped because the router's provenance stamp left them over
     /// the NATS payload limit, even with `origin.reported` removed.
     pub router_oversize_dropped_total: AtomicU64,
+    /// Envelopes dropped because their destination was not a literal NATS
+    /// subject of bounded length (`subjects::is_literal_subject`).
+    pub router_invalid_subject_dropped_total: AtomicU64,
     /// Rows deleted by the retention pruner (envelopes + session/wave/task
     /// records), summed across passes.
     pub retention_pruned_total: AtomicU64,
@@ -209,6 +212,12 @@ impl MetricsCollector {
     /// Envelopes dropped as oversize so far.
     pub fn oversize_dropped(&self) -> u64 {
         self.router_oversize_dropped_total.load(Ordering::Relaxed)
+    }
+
+    /// Count one envelope dropped for an invalid destination subject.
+    pub fn record_invalid_subject_drop(&self) {
+        self.router_invalid_subject_dropped_total
+            .fetch_add(1, Ordering::Relaxed);
     }
 
     /// Count `n` rows deleted by a retention pass. Non-blocking.
@@ -315,6 +324,10 @@ impl MetricsCollector {
         out.push_str(&format!(
             "nats_hub_router_oversize_dropped_total {}\n",
             self.router_oversize_dropped_total.load(Ordering::Relaxed)
+        ));
+        out.push_str(&format!(
+            "# HELP nats_hub_router_invalid_subject_dropped_total Envelopes dropped because their destination was not a literal NATS subject\n# TYPE nats_hub_router_invalid_subject_dropped_total counter\nnats_hub_router_invalid_subject_dropped_total {}\n",
+            self.router_invalid_subject_dropped_total.load(Ordering::Relaxed)
         ));
 
         // Retention pruner
