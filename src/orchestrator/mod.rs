@@ -33,6 +33,7 @@ mod transitions;
 
 pub use api::{orchestrator_handle, OrchCommand, OrchestratorHandle};
 pub use engine::WaveOrchestrator;
+pub(crate) use state::DISPATCH_IDS_KEY;
 pub use state::{
     clamp_timeout_secs, snapshot_json, OrchestratorConfig, DEFAULT_LIVENESS_SECS,
     DEFAULT_TIMEOUT_SECS, MAX_TIMEOUT_SECS, MIN_TIMEOUT_SECS, ORCHESTRATOR_IDENTITY,

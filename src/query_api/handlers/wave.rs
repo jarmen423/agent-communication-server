@@ -40,6 +40,19 @@ async fn check_recreate(s: &dyn Storage, wave_id: &str) -> Result<(), ApiRespons
     }
 }
 
+/// Drop what only the orchestrator may write from a caller's wave record.
+///
+/// `metadata.dispatch_ids` maps each task to the `session_start` envelope
+/// the orchestrator sent, and is the id it cancels by. Taken from a caller,
+/// it let an agent plant another wave's dispatch id (public on the task
+/// channel) in its own wave and, once its own re-dispatch failed, have
+/// hub-orchestrator send that id's worker a cancel for the victim's task.
+fn strip_reserved_metadata(wave: &mut WaveRecord) {
+    if let Some(metadata) = wave.metadata.as_object_mut() {
+        metadata.remove(crate::orchestrator::DISPATCH_IDS_KEY);
+    }
+}
+
 /// `wave.create`.
 ///
 /// Atomic form (preferred): `{"wave": WaveRecord, "tasks": [WaveTaskInput]}`
@@ -49,10 +62,11 @@ async fn check_recreate(s: &dyn Storage, wave_id: &str) -> Result<(), ApiRespons
 /// Legacy form: a bare `WaveRecord` creates the wave only.
 pub(in crate::query_api) async fn wave_create(s: &dyn Storage, p: &Value) -> ApiResponse {
     if let Some(wave_v) = p.get("wave") {
-        let wave: WaveRecord = match serde_json::from_value(wave_v.clone()) {
+        let mut wave: WaveRecord = match serde_json::from_value(wave_v.clone()) {
             Ok(w) => w,
             Err(e) => return ApiResponse::err(format!("bad wave record: {e}")),
         };
+        strip_reserved_metadata(&mut wave);
         let inputs: Vec<WaveTaskInput> = match p.get("tasks") {
             None | Some(Value::Null) => Vec::new(),
             Some(v) => match serde_json::from_value(v.clone()) {
@@ -102,10 +116,11 @@ pub(in crate::query_api) async fn wave_create(s: &dyn Storage, p: &Value) -> Api
         return ApiResponse::ok(json!({"wave_id": wave_id, "tasks": created}));
     }
 
-    let wave: WaveRecord = match serde_json::from_value(p.clone()) {
+    let mut wave: WaveRecord = match serde_json::from_value(p.clone()) {
         Ok(w) => w,
         Err(e) => return ApiResponse::err(format!("bad wave record: {e}")),
     };
+    strip_reserved_metadata(&mut wave);
     if let Err(resp) = check_recreate(s, &wave.wave_id).await {
         return resp;
     }
