@@ -152,19 +152,24 @@ pub fn save(root: &Path, state: &State) -> Result<()> {
     }
     local::atomic_private(&base.join("device.json"), &serde_json::to_vec_pretty(&d)?)
 }
+/// More tenants than one device needs; a longer list from the server is refused.
+const MAX_TENANTS: usize = 1_000;
+
 pub fn normalize(value: &Value, personal: &str) -> Result<Value> {
+    let tenants = value.as_array().context("invalid tenants response")?;
+    if tenants.len() > MAX_TENANTS {
+        bail!("too many tenants (at most {MAX_TENANTS})");
+    }
     let mut result = vec![];
-    for t in value.as_array().context("invalid tenants response")? {
+    // Slugs name directories, so slugs that differ only in case are duplicates.
+    let mut seen = std::collections::HashSet::new();
+    for t in tenants {
         let slug = t
             .as_str()
             .or_else(|| t["tenant"].as_str())
             .context("missing tenant")?;
         validate(slug)?;
-        if result.iter().any(|t: &Value| {
-            t["tenant"]
-                .as_str()
-                .is_some_and(|s| s.eq_ignore_ascii_case(slug))
-        }) {
+        if !seen.insert(slug.to_ascii_lowercase()) {
             bail!("duplicate tenant slug");
         }
         result.push(if t.is_string() {
@@ -272,3 +277,6 @@ pub async fn resolve(root: &Path, explicit: Option<&str>, local_only: bool) -> R
     }
     select(root, explicit)
 }
+
+#[cfg(test)]
+mod tests;
