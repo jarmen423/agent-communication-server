@@ -37,24 +37,31 @@ CHANNEL_BUFFER_MAX = 200
 SUB_READY_DELAY = 0.05  # let NATS register interest before publishing
 
 
+def json_object(value: object) -> dict:
+    """``value`` when it is a JSON object, else ``{}``. The router passes
+    ``payload`` through as any JSON value, so a reader never assumes a dict:
+    one ``"payload": ["x"]`` on a task channel must not break every read."""
+    return value if isinstance(value, dict) else {}
+
+
 def is_task_result(env: dict, task_id: str, worker: str | None = None) -> bool:
     """Reply contract §6.5 — first kind=message correlated to the task id,
-    and (C5) sent by ``worker`` when given."""
-    meta = env.get("meta", {})
-    if meta.get("kind") != "message":
+    and (C5) sent by ``worker`` when given. The result is a JSON object."""
+    meta = json_object(env.get("meta"))
+    payload = env.get("payload")
+    if meta.get("kind") != "message" or not isinstance(payload, dict):
         return False
     if worker is not None and meta.get("from") != worker:
         return False
-    payload = env.get("payload", {})
     return meta.get("reply_to") == task_id or payload.get("task_id") == task_id
 
 
 def is_task_completion(env: dict, task_id: str, worker: str,
                        caller: str | None) -> bool:
     """Match results or refusals bound to this caller's dispatch."""
-    payload = env.get("payload") or {}
+    payload = json_object(env.get("payload"))
     if payload.get("rejected") is True:
-        meta = env.get("meta") or {}
+        meta = json_object(env.get("meta"))
         return (caller is not None
                 and meta.get("kind") in ("message", "status")
                 and meta.get("from") in ("hub-server", worker)
@@ -118,18 +125,19 @@ def origin_label(origin: object, verbose: bool = False) -> str:
 def summarize_env(it: dict) -> dict:
     """A buffered item (``{seq, env}``) as a flat dict for tool output."""
     env = it["env"]
+    meta = json_object(env.get("meta"))
     summary = {
         "seq": it["seq"],
-        "id": env.get("meta", {}).get("id"),
-        "from": env.get("meta", {}).get("from"),
-        "to": env.get("meta", {}).get("to"),
-        "channel": env.get("meta", {}).get("channel"),
-        "kind": env.get("meta", {}).get("kind"),
-        "timestamp": env.get("meta", {}).get("timestamp"),
-        "reply_to": env.get("meta", {}).get("reply_to"),
+        "id": meta.get("id"),
+        "from": meta.get("from"),
+        "to": meta.get("to"),
+        "channel": meta.get("channel"),
+        "kind": meta.get("kind"),
+        "timestamp": meta.get("timestamp"),
+        "reply_to": meta.get("reply_to"),
         "payload": env.get("payload"),
     }
-    origin = env.get("meta", {}).get("origin")
+    origin = meta.get("origin")
     if origin is not None:
         summary["origin"] = origin
         label = origin_label(origin)
@@ -242,8 +250,8 @@ class TaskTracker:
             await self._feed(env)
 
     async def _feed(self, env: dict) -> None:
-        meta = env.get("meta", {})
-        payload = env.get("payload", {})
+        meta = json_object(env.get("meta"))
+        payload = json_object(env.get("payload"))
         kind = meta.get("kind")
         if is_task_completion(env, self.task_id, self.worker, self.sender):
             if self.result is None:
@@ -263,7 +271,7 @@ class TaskTracker:
         else:
             if is_task_result(env, self.task_id):  # right task, wrong sender
                 print(f"[nats-hub] ignoring result for {self.task_id} from "
-                      f"{env.get('meta', {}).get('from')!r} (delegated to "
+                      f"{meta.get('from')!r} (delegated to "
                       f"{self.worker!r})", file=sys.stderr)
             await self.other_messages.put(env)
 

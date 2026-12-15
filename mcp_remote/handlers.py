@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import re
 from typing import Any
 
 import hub_connection as conn
@@ -152,6 +153,33 @@ async def _close_session(args: dict) -> dict:
     return await hub_sessions.close_session(args["session_id"])
 
 
+def _whole_ids(handlers: dict) -> dict:
+    """Recheck every ``pattern`` in a tool's schema against the whole value.
+    jsonschema matches with ``re.search``, where ``$`` also matches before a
+    final newline, so ``"abcd1234\\n"`` passed ``^[A-Za-z0-9-]{8,64}$``. The
+    patterns are anchored ``^…$``: ``re.fullmatch`` reads them as JSON Schema
+    (ECMA-262) does, so no id carries a newline into an envelope or subject."""
+    schemas = {t.name: t.inputSchema for t in TOOLS}
+
+    def wrap(name: str, handler):
+        props = schemas.get(name, {}).get("properties", {})
+        patterns = {k: p["pattern"] for k, p in props.items() if "pattern" in p}
+        if not patterns:
+            return handler
+
+        async def run(args: dict) -> dict:
+            for key, pattern in patterns.items():
+                value = args.get(key)
+                if isinstance(value, str) and re.fullmatch(pattern, value) is None:
+                    return {"ok": False, "error": f"{name}: invalid arguments — "
+                            f"{value!r} does not match {pattern!r} (at '{key}')"}
+            return await handler(args)
+
+        return run
+
+    return {name: wrap(name, h) for name, h in handlers.items()}
+
+
 def _capped(name: str, handler):
     async def run(args: dict) -> dict:
         result = await handler(args)
@@ -177,5 +205,6 @@ _RAW = {
     "send_to_session": _send_to_session,
     "session_replies": _session_replies,
 }
+_RAW = _whole_ids(_RAW)  # runs after the schema check, before the handler
 
 HANDLERS = {name: _capped(name, h) for name, h in validated_handlers(TOOLS, _RAW).items()}
