@@ -37,7 +37,7 @@ pub enum CancelTarget {
     /// The running task (directly or through an alias).
     Running,
     /// A queued task, removed from the queue.
-    Queued(Envelope),
+    Queued(Box<Envelope>),
     /// Known, but `by` didn't send it (C5); carries the task's sender.
     Denied(String),
     /// Unknown or finished.
@@ -206,7 +206,7 @@ impl Inbox {
         }
         self.forget(&target);
         match self.queued.remove(pos) {
-            Some((task, _)) => CancelTarget::Queued(task),
+            Some((task, _)) => CancelTarget::Queued(Box::new(task)),
             None => CancelTarget::Unknown,
         }
     }

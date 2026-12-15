@@ -95,13 +95,15 @@ async fn main() -> Result<()> {
             create_session(
                 &api,
                 &args.nats_url,
-                &worker,
-                &sender_identity(from, "--from")?,
-                prompt,
-                model,
-                provider,
-                cwd,
-                timeout,
+                NewSession {
+                    worker: &worker,
+                    from: &sender_identity(from, "--from")?,
+                    prompt,
+                    model,
+                    provider,
+                    cwd,
+                    timeout,
+                },
             )
             .await
         }
@@ -146,17 +148,27 @@ async fn main() -> Result<()> {
     }
 }
 
-async fn create_session(
-    api: &ApiClient,
-    nats_url: &str,
-    worker: &str,
-    from: &str,
+/// What `hub-session create` was asked to start.
+struct NewSession<'a> {
+    worker: &'a str,
+    from: &'a str,
     prompt: Option<String>,
     model: Option<String>,
     provider: Option<String>,
     cwd: Option<String>,
     timeout: u64,
-) -> Result<()> {
+}
+
+async fn create_session(api: &ApiClient, nats_url: &str, new: NewSession<'_>) -> Result<()> {
+    let NewSession {
+        worker,
+        from,
+        prompt,
+        model,
+        provider,
+        cwd,
+        timeout,
+    } = new;
     let client = HubClient::connect(nats_url, from).await?;
 
     let session_id = uuid::Uuid::new_v4().to_string()[..8].to_string();

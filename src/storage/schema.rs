@@ -163,8 +163,8 @@ pub(crate) async fn run_checked(db: &Db, stmt: &str) -> Result<()> {
 }
 
 /// Execute a query and surface per-statement errors as `Err`.
-async fn checked(db: &Db, sql: String) -> surrealdb::Result<surrealdb::Response> {
-    db.query(sql).await?.check()
+async fn checked(db: &Db, sql: String) -> Result<surrealdb::Response> {
+    Ok(db.query(sql).await?.check()?)
 }
 
 async fn stored_version(db: &Db) -> Result<i64> {

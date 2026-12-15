@@ -8,7 +8,6 @@ use super::*;
 // emits must aggregate inside SurrealQL and must never project
 // envelope columns (the row-loading shape this file replaced).
 // `tests/analytics.rs` exercises the same statements end to end.
-use super::*;
 
 #[test]
 fn aggregates_are_pushed_down() {

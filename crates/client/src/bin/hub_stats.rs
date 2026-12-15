@@ -36,9 +36,7 @@ struct Args {
 
 fn parse_since(s: &str) -> i64 {
     let s = s.trim();
-    let (num, unit) = match s.split_at(s.len().saturating_sub(1)) {
-        (n, u) => (n, u),
-    };
+    let (num, unit) = s.split_at(s.len().saturating_sub(1));
     let n: i64 = num.parse().unwrap_or(1);
     match unit {
         "m" => n * 60,
