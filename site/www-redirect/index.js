@@ -1,7 +1,7 @@
 // Permanent redirect from www to the apex domain, keeping path and query.
 const APEX = "agentcommunicationserver.app";
 
-export default {
+const worker = {
   fetch(request) {
     const url = new URL(request.url);
     url.protocol = "https:";
@@ -10,3 +10,5 @@ export default {
     return Response.redirect(url.toString(), 301);
   },
 };
+
+export default worker;
