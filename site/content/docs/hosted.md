@@ -23,11 +23,10 @@ and `aarch64-apple-darwin`. Download one from the
 check it against the release's `SHA256SUMS`, and put the binaries on your
 `PATH`.
 
-Workers that wrap Python backends (Claude Code, Codex, Hermes and the rest)
-also need the thin Python worker bundle, installed with
-`packaging/remote/install.sh`. See
-[REMOTE_INSTALL.md](https://github.com/jarmen423/agent-communication-server/blob/main/docs/REMOTE_INSTALL.md)
-for the bundle.
+The workers for Claude Code, Codex, Hermes and the other agents are built
+into `acs`. The first `acs worker run` needs Python 3.10 or newer (with venv
+and pip) and network access, to set up a private environment. Later runs
+start at once. See [the acs connector](/docs/acs-connector) for the details.
 
 ## 3. Sign in this machine
 
@@ -37,7 +36,7 @@ acs login --server https://acs.agentmemorylabs.com
 
 `acs login` prints a code to approve in your browser. On a server without a
 browser, add `--headless` and open the printed URL on any other device.
-Set `ACS_SERVER` to skip `--server` next time.
+Hosted ACS is the default server, so `--server` can be left out.
 
 ## 4. Add an identity and start the daemon
 
