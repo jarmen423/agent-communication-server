@@ -127,3 +127,26 @@ async fn callers_cannot_plant_orchestrator_dispatch_ids() {
     let stored = s.get_wave("w-atomic").await.unwrap().unwrap();
     assert_eq!(stored.metadata["note"], "kept");
 }
+
+#[tokio::test]
+async fn envelope_get_does_not_reveal_which_dms_exist() {
+    // Regression: a missing id came back `ok` with `envelope: null` (null
+    // read as a broadcast), while another pair's DM came back "envelope not
+    // found" — so any agent could test whether a DM id exists.
+    let s = storage().await;
+    let dm = nats_hub::Envelope::new("alice", "chat", nats_hub::MessageKind::Message, json!({}))
+        .to("bob");
+    s.store_envelope(&dm).await.unwrap();
+    let hidden = call(&s, "mallory", "envelope.get", json!({"id": dm.meta.id})).await;
+    let missing = call(
+        &s,
+        "mallory",
+        "envelope.get",
+        json!({"id": "no-such-envelope"}),
+    )
+    .await;
+    assert!(!hidden.ok && !missing.ok, "{hidden:?} / {missing:?}");
+    assert_eq!(hidden.error, missing.error);
+    let own = call(&s, "bob", "envelope.get", json!({"id": dm.meta.id})).await;
+    assert!(own.ok, "{:?}", own.error);
+}
