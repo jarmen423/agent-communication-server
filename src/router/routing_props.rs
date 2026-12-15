@@ -145,7 +145,7 @@ proptest! {
         // The router's clock dates the envelope; ids are valid.
         prop_assert!(env.meta.timestamp >= before && env.meta.timestamp <= after);
         prop_assert!(valid_message_id(&env.meta.id));
-        prop_assert!(env.meta.reply_to.as_deref().is_none_or_valid());
+        prop_assert!(env.meta.reply_to.as_deref().map_or(true, valid_message_id));
         // What goes on the wire is the routed envelope, in budget. (Floats
         // compare within an ulp: serde_json's default parser is not exactly
         // round-trip for every f64, so a payload float may move by one ulp
@@ -229,16 +229,5 @@ fn same_json(a: &Value, b: &Value) -> bool {
                     .all(|(k, v)| y.get(k).is_some_and(|w| same_json(v, w)))
         }
         _ => a == b,
-    }
-}
-
-/// `Option<&str>` helper: absent, or a valid message id.
-trait NoneOrValid {
-    fn is_none_or_valid(self) -> bool;
-}
-
-impl NoneOrValid for Option<&str> {
-    fn is_none_or_valid(self) -> bool {
-        self.map_or(true, valid_message_id)
     }
 }

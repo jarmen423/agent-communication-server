@@ -14,6 +14,11 @@
 mod commands;
 mod config;
 mod http;
+// Two lints clippy 1.100 reports in ws.rs (tungstenite's large handshake
+// error type, a manual `contains`). ws.rs is being reworked on the
+// enterprise-hardening branch, which fixes both in place; allowed here so
+// `cargo clippy -D warnings` passes without touching the same lines.
+#[allow(clippy::result_large_err, clippy::manual_contains)]
 mod ws;
 
 use anyhow::Result;
