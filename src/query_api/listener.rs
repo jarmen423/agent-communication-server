@@ -6,7 +6,7 @@ use futures_util::StreamExt;
 use std::sync::Arc;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, warn};
+use tracing::{debug, error, warn};
 
 /// Stop intake on cancellation, then finish every already dispatched request.
 /// The owner drains the shared NATS connection after storage is released.
@@ -24,7 +24,12 @@ pub async fn serve_api_listener(
             biased;
             _ = shutdown.cancelled() => break,
             done = requests.join_next(), if !requests.is_empty() => {
-                if let Some(done) = done { done?; }
+                // A handler that panics loses its own reply, never the API:
+                // `done?` here ended the listener, and every later `hub.api.>`
+                // request went unanswered until hub-server restarted.
+                if let Some(Err(e)) = done {
+                    error!(error = %e, "query API: request handler failed");
+                }
                 continue;
             }
             msg = sub.next() => match msg {
@@ -47,7 +52,9 @@ pub async fn serve_api_listener(
     }
     drop(sub);
     while let Some(done) = requests.join_next().await {
-        done?;
+        if let Err(e) = done {
+            error!(error = %e, "query API: request handler failed");
+        }
     }
     Ok(())
 }

@@ -442,7 +442,7 @@ impl AgentRegistry {
 
     /// In-memory: return agents whose `last_seen` is within the given window.
     pub async fn find_alive(&self, within_secs: i64) -> Vec<AgentInfo> {
-        let cutoff = chrono::Utc::now() - chrono::Duration::seconds(within_secs);
+        let cutoff = crate::analytics::secs_ago(within_secs);
         self.agents
             .lock()
             .await

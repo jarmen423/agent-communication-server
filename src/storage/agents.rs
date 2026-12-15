@@ -4,7 +4,6 @@
 //! agent-related methods of the `Storage` trait on `SurrealStorage`.
 
 use anyhow::{Context, Result};
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use surrealdb::RecordId;
 use tracing::debug;
@@ -123,7 +122,7 @@ pub async fn find_agents(db: &Db, filter: &AgentFilter) -> Result<Vec<AgentRecor
     let mut q_builder = db.query(query);
 
     if let Some(secs) = filter.alive_within_secs {
-        let cutoff = Utc::now() - chrono::Duration::seconds(secs);
+        let cutoff = crate::analytics::secs_ago(secs);
         q_builder = q_builder.bind(("cutoff", db_time(cutoff)));
     }
     if !filter.capabilities.is_empty() {
