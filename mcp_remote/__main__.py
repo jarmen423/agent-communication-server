@@ -13,12 +13,16 @@ Abuse limits, the audit log and metrics are described in docs/REMOTE_MCP.md
 ("Abuse limits") and docs/AUDIT_LOG.md. Every limit flag also reads
 ``MCP_REMOTE_<NAME>`` (``--rate-limit`` is ``MCP_REMOTE_IDENTITY_RATE``); the
 flag wins, and ``0`` turns a limit off.
+
+``X-Forwarded-For`` is ignored unless ``--forwarded-allow-ips`` names the
+proxies allowed to set it; the client IP is otherwise the TCP peer's.
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import ipaddress
 import logging
 import os
 import signal
@@ -49,6 +53,7 @@ LIMIT_FLAGS = {
     "--write-timeout-secs": ("write_timeout_secs",
                              "longest one response write may wait for the client to read"),
 }
+FORWARDED_ENV = ENV_PREFIX + "FORWARDED_ALLOW_IPS"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -73,8 +78,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         g.add_argument(flag, dest=name, type=type(default), default=None, metavar="N",
                        help=f"{text} (default {shown}; env {ENV_PREFIX}{name.upper()})")
     g.add_argument("--forwarded-allow-ips", default=None, metavar="IPS",
-                   help="comma-separated proxy addresses whose X-Forwarded-For names the "
-                        "client IP (default: $FORWARDED_ALLOW_IPS, else 127.0.0.1,::1)")
+                   help="comma-separated addresses or networks of the proxies whose "
+                        "X-Forwarded-For names the client IP. Only for a proxy that "
+                        "appends or overwrites that header (default: none, the client "
+                        f"IP is the TCP peer's; env {FORWARDED_ENV}). '*' is refused")
 
     o = p.add_argument_group("observability")
     o.add_argument("--audit-log", default=os.environ.get(ENV_PREFIX + "AUDIT_LOG", "stderr"),
@@ -86,6 +93,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = p.parse_args(argv)
     try:
         args.limits = limits_from(args)
+        # Only our own flag or variable: uvicorn's generic $FORWARDED_ALLOW_IPS
+        # is often set by base images (to '*', even) for other apps.
+        args.trusted_proxies = trusted_proxies(
+            args.forwarded_allow_ips if args.forwarded_allow_ips is not None
+            else os.environ.get(FORWARDED_ENV, ""))
         if args.metrics_addr:
             parse_addr(args.metrics_addr)
     except ValueError as e:
@@ -98,6 +110,32 @@ def limits_from(args: argparse.Namespace) -> Limits:
     flags = {name: getattr(args, name) for name, _ in LIMIT_FLAGS.values()
              if getattr(args, name) is not None}
     return dataclasses.replace(Limits.from_env(), **flags)
+
+
+def trusted_proxies(value: str) -> list[str]:
+    """The proxies whose ``X-Forwarded-For`` is believed: IP addresses or
+    networks, comma-separated. Anything that would trust every peer (``*``,
+    ``0.0.0.0/0``) or isn't an address (uvicorn would keep it as a literal
+    host name) is refused: a forged ``X-Forwarded-For`` would then give a
+    client a fresh per-IP bucket with every request."""
+    trusted = []
+    for entry in (part.strip() for part in value.split(",")):
+        if not entry:
+            continue
+        if entry == "*":
+            raise ValueError("--forwarded-allow-ips '*' would let any client choose its own "
+                             "IP; name the proxies' addresses")
+        try:
+            net = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            raise ValueError(f"--forwarded-allow-ips: {entry!r} is not an IP address or "
+                             "network") from None
+        if net.prefixlen == 0:
+            raise ValueError(f"--forwarded-allow-ips: {entry!r} would trust every address")
+        # Normalized, as uvicorn parses networks strictly: 10.0.0.5/24 would
+        # otherwise be a host name that never matches.
+        trusted.append(str(net) if "/" in entry else str(ipaddress.ip_address(entry)))
+    return trusted
 
 
 def _exit_cleanly(signum: int, frame: object) -> None:
@@ -128,14 +166,21 @@ def main(argv: list[str] | None = None) -> None:
           f"{lim.anon_streams} anonymous, write timeout {lim.write_timeout_secs:g}s; "
           f"audit log: {args.audit_log}; metrics: {args.metrics_addr or 'off'}",
           file=sys.stderr)
+    proxies = args.trusted_proxies
+    print("[mcp-remote] client IP: " + (
+        f"X-Forwarded-For from {', '.join(proxies)}" if proxies
+        else "the TCP peer (X-Forwarded-For ignored; no --forwarded-allow-ips)"),
+        file=sys.stderr)
     # uvicorn stops gracefully on SIGTERM, then raises the signal again for
     # whatever handler was installed before it. The default one would end the
     # process there, before the audit log's writer thread is flushed.
     signal.signal(signal.SIGTERM, _exit_cleanly)
     try:
+        # With no trusted proxy uvicorn installs no proxy-header middleware
+        # at all, so neither X-Forwarded-For nor $FORWARDED_ALLOW_IPS applies.
         uvicorn.run(app, host=args.host, port=args.port, log_level="warning",
-                    access_log=args.access_log,
-                    forwarded_allow_ips=args.forwarded_allow_ips)
+                    access_log=args.access_log, proxy_headers=bool(proxies),
+                    forwarded_allow_ips=",".join(proxies) or None)
     finally:
         audit.close_sink()
 

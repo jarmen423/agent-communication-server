@@ -243,10 +243,17 @@ A flag wins over its variable, and `0` turns a limit off. A `429`, `413`,
   the client; then the request is cancelled and its slot freed, and the
   connection serves nothing more (`stream_closed`/`write_timeout` in the
   audit log).
-- **Client IP.** The address is the peer's, or the one `X-Forwarded-For`
-  names when the peer is a trusted proxy (`--forwarded-allow-ips`, default
-  loopback). Behind a tunnel or load balancer on another host, set it to
-  that proxy's address, or every anonymous client shares the proxy's bucket.
+- **Client IP.** The address is the TCP peer's. `X-Forwarded-For` is
+  ignored unless `--forwarded-allow-ips` (env
+  `MCP_REMOTE_FORWARDED_ALLOW_IPS`) names the proxies allowed to set it:
+  IP addresses or networks; `*` and `0.0.0.0/0` are refused, and uvicorn's
+  own `$FORWARDED_ALLOW_IPS` is not read. Name only a proxy that appends the
+  address it sees to `X-Forwarded-For` or overwrites the header (nginx
+  with `$proxy_add_x_forwarded_for`, an HTTP load balancer). Never
+  name a TCP-level proxy (HAProxy `mode tcp`, nginx `stream`, stunnel,
+  `ssh -R`): it passes the client's own header through, and a forged one
+  would give the client a fresh per-IP bucket on every request. Behind a
+  proxy that isn't named, every anonymous client shares the proxy's bucket.
 - **Memory.** Each bucket table tracks at most 100 000 callers
   (`MCP_REMOTE_MAX_KEYS`); the least recently seen is forgotten first.
 
