@@ -146,6 +146,12 @@ impl WaveOrchestrator {
     /// A dispatched task reached a terminal state: optionally DM the §4.2
     /// cancel (the worker may still be running it), then `session_close`,
     /// and close the session record.
+    ///
+    /// The cancel names the `session_start` this orchestrator recorded for
+    /// the task (C2), the only id a worker registers the turn under. With
+    /// none recorded there is no turn a cancel could name, so none is sent.
+    /// Never fall back to the wave task id: workers never register it, its
+    /// creator chooses it, and it may be another wave's dispatch id (R1).
     pub(super) async fn release_task(&self, wave_id: &str, task: &WaveTaskRecord, cancel: bool) {
         let Some(owner) = self.waves.get(wave_id).map(|rt| rt.owner.clone()) else {
             return;
@@ -156,11 +162,14 @@ impl WaveOrchestrator {
                 .waves
                 .get(wave_id)
                 .and_then(|rt| rt.dispatch_ids.get(&task.task_id))
-                .cloned()
-                .unwrap_or_else(|| task.task_id.clone());
-            let env = messages::cancel(identity, &owner, wave_id, task, &dispatch_id);
-            if let Err(e) = self.client.send(&env).await {
-                warn!(error = %e, %wave_id, task_id = %task.task_id, "cancel DM failed");
+                .cloned();
+            if let Some(dispatch_id) = dispatch_id {
+                let env = messages::cancel(identity, &owner, wave_id, task, &dispatch_id);
+                if let Err(e) = self.client.send(&env).await {
+                    warn!(error = %e, %wave_id, task_id = %task.task_id, "cancel DM failed");
+                }
+            } else {
+                warn!(%wave_id, task_id = %task.task_id, "no dispatch recorded; no cancel DM");
             }
         }
         let env = messages::session_close(identity, &owner, wave_id, task);
