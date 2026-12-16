@@ -471,11 +471,15 @@ reachable by anything but localhost.
   is audited as `rate_limited`/`ws_handshake` (`docs/AUDIT_LOG.md`).
 
   What this does not do:
-  - When every client has the same address (loopback, or a reverse proxy
-    in front of the bridge), eviction is oldest-first for all. A steady
-    stream of 64 or more new connections within the time a slow client
-    needs for a large file then cuts that download off. A buffering proxy
-    hides slow clients from the bridge in the first place.
+  - When no address holds more than 16 unanswered connections, eviction is
+    oldest-first for all. That is so when every client has the same address
+    (loopback, or a reverse proxy in front of the bridge), and when a flood
+    is spread over many addresses. A steady stream of 64 or more new
+    connections within the time a slow client needs to send its request
+    then cuts that client off. A client that sends its request in one piece
+    is answered within milliseconds and is not affected; nor is a download
+    that the client reads. A buffering proxy hides slow clients from the
+    bridge in the first place.
   - A flood of complete, valid requests is not limited here. Put a reverse
     proxy in front of a bridge that untrusted networks can reach.
 

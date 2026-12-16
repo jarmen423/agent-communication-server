@@ -65,8 +65,8 @@ pub enum Reason {
     /// A sender used up its budget of stored-reply lookups.
     ReplyLookup,
     /// A WebSocket bridge connection the bridge closed before answering it:
-    /// a malformed or oversized request head, a missed deadline, or the
-    /// oldest unanswered connection when a new one needed its place.
+    /// a malformed or oversized request head, a missed deadline, or an
+    /// unanswered connection closed because a new one needed its place.
     WsHandshake,
 
     // ── acl_denied ────────────────────────────────────────────
