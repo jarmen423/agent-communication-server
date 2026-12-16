@@ -34,12 +34,18 @@ module.exports = function launch(name) {
       }
     }
   }
-  const child = spawn(binary, process.argv.slice(2), { stdio: "inherit" });
-  child.on("error", (error) => fail(`cannot run ${binary}: ${error.message}`));
+  // Signal handling first, then the binary. Once the binary runs, a Ctrl-C
+  // to the group can come at any moment, and before the handler exists it
+  // would end this process (status -2) instead of being left to the binary.
+  // Node runs signal listeners from the event loop, so one that fires for a
+  // signal sent in between still finds `child` set.
+  let child;
   for (const signal of FORWARDED) {
     process.on(signal, () => child.kill(signal));
   }
   process.on("SIGINT", () => {}); // stay alive to report the binary's exit status
+  child = spawn(binary, process.argv.slice(2), { stdio: "inherit" });
+  child.on("error", (error) => fail(`cannot run ${binary}: ${error.message}`));
   child.on("exit", (code, signal) => {
     if (signal) {
       // End the way the binary did, so a shell or supervisor sees the signal.

@@ -103,6 +103,33 @@ def test_sigterm_reaches_the_binary_and_its_death_by_signal_is_reported(installe
             os.killpg(proc.pid, signal.SIGKILL)
 
 
+def test_signal_handling_is_in_place_before_the_binary_starts(installed):
+    """A Ctrl-C to the group can come as soon as the binary runs, so the
+    launcher must ignore SIGINT and forward the others from before it starts
+    the binary. Before, it started the binary first: on a busy CI runner an
+    early SIGINT killed node itself (status -2 where the test above wants 4).
+    Here spawn is a stub that records the listeners in place when it runs."""
+    launcher, _binary = installed
+    launch = launcher.parent.parent / "lib" / "launch.js"
+    probe = """
+const cp = require("node:child_process");
+const { EventEmitter } = require("node:events");
+cp.spawn = () => {
+  const seen = {};
+  for (const s of ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"]) seen[s] = process.listenerCount(s);
+  console.log(JSON.stringify(seen));
+  const child = new EventEmitter();
+  child.kill = () => {};
+  setImmediate(() => child.emit("exit", 0, null));
+  return child;
+};
+require(%s)("acs");
+""" % json.dumps(str(launch))
+    p = subprocess.run(["node", "-e", probe], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout) == {"SIGINT": 1, "SIGTERM": 1, "SIGHUP": 1, "SIGQUIT": 1}
+
+
 def test_missing_platform_package_is_explained(installed):
     launcher, binary = installed
     shutil.rmtree(binary.parent.parent)  # as after `npm install --omit=optional`
