@@ -26,7 +26,9 @@ passed on CI's Windows runner. Git merges the branch with `test/security-proptes
 green: on this branch, fmt, clippy `-D warnings`, and the full Rust and Python suites under umask
 0022 and 0077. On the merged tree, the same plus bound and durable modes. CI on `30a0c3d` is
 green: `ci` run 49679989061 (`test`, `no-storage`, `client (macos-latest)`, `client
-(windows-latest)`), `plugins` 49679989080 and `release` 49679988991.
+(windows-latest)`), `plugins` 49679989080 and `release` 49679988991. The run on the brief commit
+`1ee4c8d` then failed once: W3A's npm-launcher test lost a startup race. `5de5467` fixes the
+launcher (§2.1).
 
 ## 1. What the branch does
 
@@ -59,6 +61,23 @@ cherry-pick, patch-identical to `52a2b2f` on the homepage branch):
 How the old-code runs were done: the new tests were run against the W3A tip `3839ce3` (exported
 tree), or with the one fix reverted in the working tree, then restored.
 
+### 2.1 A flaky CI test, found on the way
+
+CI run 49686703087 (`1ee4c8d`, the bound-identity step) failed
+`test_packaging_launcher.py::test_sigterm_reaches_the_binary_and_its_death_by_signal_is_reported`:
+status `-2` where it wants `4`. The same code had passed on `30a0c3d` and in every local run.
+
+- **Cause:** the npm launcher (`packaging/npm/acs/lib/launch.js`, W3A's `e25a17e`) started the
+  binary and only then installed its signal handlers. If node was descheduled between the two for
+  longer than the binary took to print `ready`, the test's SIGINT to the process group found node
+  with the default action, and node died of it.
+- **Fix (`5de5467`):** the handlers are installed first. Node runs signal listeners from the event
+  loop, so one fired by a signal sent while `spawn` runs still finds `child` set.
+- **Test:** `test_signal_handling_is_in_place_before_the_binary_starts` runs the real `launch.js`
+  with `child_process.spawn` stubbed and records the listeners in place when the binary would
+  start. Before the fix there are none of the four; now there is one each. This check is
+  deterministic; the race is not.
+
 ## 3. Commits over `main`
 
 | Commit | Subject |
@@ -80,10 +99,12 @@ tree), or with the one fix reverted in the working tree, then restored.
 | `7b7c6a5` | orchestrator: the router's refusal notice is not a foreign sender (review A-1) |
 | `2026202` | router: keep `subjects` in use in state.rs (review §1.2): W3C's fd81843 hunk |
 | `30a0c3d` | docs: REMOTE_MCP.md, the stub's CIMD guard does block private ranges (review §4.5) |
-| next | docs: SHIP_BRIEF_W3A.md (this file only) |
+| `1ee4c8d` | docs: SHIP_BRIEF_W3A.md (fixes, gates, combined merge, rollback) |
+| `5de5467` | packaging/npm: set the launcher's signal handling before starting acs (§2.1) |
+| next | docs: SHIP_BRIEF_W3A.md records the CI run and the launcher fix |
 
 The commits from `06d6d09` on are this pass. They add 9 Rust tests that run on Linux and macOS,
-2 more that run on Windows only, and 20 Python tests.
+2 more that run on Windows only, and 21 Python tests.
 
 ## 4. Verification
 
@@ -91,10 +112,11 @@ Box: 4 cores, 7 GB, rustc/cargo 1.100.0, clippy 0.1.100, Python 3.12.3, nats-ser
 `.tools/bin`. Every suite ran under `scripts/dev/with_stack.sh` (a private nats-server and
 hub-server on random ports). `git status --porcelain` was empty before and after every run.
 
-### 4.1 This branch, `30a0c3d` (the brief commit adds only this file)
+### 4.1 This branch
 
-The suites ran on `2026202`. `30a0c3d` changes one bullet of `docs/REMOTE_MCP.md`; the static
-checks ran again on it.
+- The Rust suites ran on `2026202`. Later commits change no Rust code.
+- The static checks ran again on `30a0c3d`, which changes one bullet of `docs/REMOTE_MCP.md`.
+- The Python suites ran again on `5de5467`, the launcher fix.
 
 | Gate | umask 0022 | umask 0077 |
 |---|---|---|
@@ -105,7 +127,8 @@ checks ran again on it.
 | `make check-windows` (clippy for `x86_64-pc-windows-gnu`, `-D warnings`) | ✅ | |
 | `make check-no-storage` | ✅ | |
 | `with_stack.sh cargo test --workspace --features tui` | ✅ **537 passed, 0 failed**, 3 ignored (65 binaries, 207 s) | ✅ 537 / 0 / 3 (171 s) |
-| `with_stack.sh .venv/bin/python -m pytest -q tests/python` | ✅ **712 passed, 0 failed**, 40 skipped (179 s) | ✅ 712 / 0 / 40 (176 s) |
+| `with_stack.sh .venv/bin/python -m pytest -q tests/python` (on `5de5467`) | ✅ **713 passed, 0 failed**, 40 skipped (190 s) | ✅ 713 / 0 / 40 (176 s) |
+| the same on `2026202`, before the launcher test was added | ✅ 712 passed, 0 failed, 40 skipped (179 s) | ✅ 712 / 0 / 40 (176 s) |
 
 **Flood-test proof.** These are the lines the tests print on this branch:
 
@@ -132,13 +155,15 @@ Built exactly as `git merge --no-ff` would, with no working-tree changes:
 ```bash
 W3C=origin/test/security-proptest-suite-20261215   # 8eb93c8
 HP=origin/feat/homepage-iter2-verified             # aac38fa
-W3A=feat/enterprise-hardening-20261215             # 30a0c3d
+W3A=feat/enterprise-hardening-20261215             # 30a0c3d, then 5de5467
 C1=$(git commit-tree $(git merge-tree --write-tree origin/main $W3C) -p origin/main -p $W3C -m w3c)
 C2=$(git commit-tree $(git merge-tree --write-tree $C1 $HP) -p $C1 -p $HP -m homepage)
 C3=$(git commit-tree $(git merge-tree --write-tree $C2 $W3A) -p $C2 -p $W3A -m w3a)
 ```
 
-Result: `C3 = f19ee1c` (tree `833f7faa`), local only.
+Result: `C3 = f19ee1c` (tree `833f7faa`) from `30a0c3d`, local only. Every gate below ran on it.
+From `5de5467` the merge is `8c4629f` (tree `7717d178`). It differs only in `launch.js`, its test
+and this brief, and its pytest under umask 0077 is **778 passed, 0 failed, 40 skipped**.
 
 | Check | Result |
 |---|---|
@@ -182,6 +207,11 @@ only in bound mode, the same as in the review.
     - checksums;
     - the npm (`@agentmemorylabs/acs`) and Homebrew dry runs;
     - offline npm installs on macOS and Windows, and the Homebrew install on macOS.
+
+  - On `1ee4c8d`, `ci` run 49686703087 failed in the bound-identity step on the launcher race of
+    §2.1 (fixed in `5de5467`). Its other jobs and steps up to that point passed: `client`
+    (macOS, Windows), `no-storage`, `plugins`, and REUSE, fmt, build, clippy and the default and
+    umask-077 suites.
 
   The combination with W3C has not run on CI: W3C's new `acs`/client tests have still only been
   compile-checked for Windows (§7).
@@ -282,7 +312,8 @@ Windows, before it reaches `main`.
   - `67ec4ff` M-2;
   - `a74b3d4` A-10;
   - `9ff9ccd` A-11;
-  - `7b7c6a5` A-1.
+  - `7b7c6a5` A-1;
+  - `5de5467`, the launcher race.
 
   Don't revert `2026202` once W3C is merged: it would take out the shared malformed-subject check
   and the `subjects` import that W3C's router code needs, and the build would break.
