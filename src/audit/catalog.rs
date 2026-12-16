@@ -64,6 +64,10 @@ pub enum Reason {
     // ── rate_limited ──────────────────────────────────────────
     /// A sender used up its budget of stored-reply lookups.
     ReplyLookup,
+    /// A WebSocket bridge connection the bridge closed before answering it:
+    /// a malformed or oversized request head, a missed deadline, or the
+    /// oldest unanswered connection when a new one needed its place.
+    WsHandshake,
 
     // ── acl_denied ────────────────────────────────────────────
     /// A DM the recipient's accept policy refuses.
@@ -117,7 +121,7 @@ pub enum Reason {
 }
 
 impl Reason {
-    pub const COUNT: usize = 27;
+    pub const COUNT: usize = 28;
 
     /// Every reason, in declaration order (`ALL[r as usize] == r`).
     pub const ALL: [Reason; Reason::COUNT] = [
@@ -127,6 +131,7 @@ impl Reason {
         Reason::WsToken,
         Reason::WsOrigin,
         Reason::ReplyLookup,
+        Reason::WsHandshake,
         Reason::AcceptPolicy,
         Reason::UnknownTarget,
         Reason::ApiWriteForbidden,
@@ -157,7 +162,7 @@ impl Reason {
             | Reason::InvalidApiIdentity
             | Reason::WsToken
             | Reason::WsOrigin => Event::AuthFailure,
-            Reason::ReplyLookup => Event::RateLimited,
+            Reason::ReplyLookup | Reason::WsHandshake => Event::RateLimited,
             Reason::AcceptPolicy
             | Reason::UnknownTarget
             | Reason::ApiWriteForbidden
@@ -189,6 +194,7 @@ impl Reason {
             Reason::WsToken => "ws_token",
             Reason::WsOrigin => "ws_origin",
             Reason::ReplyLookup => "reply_lookup",
+            Reason::WsHandshake => "ws_handshake",
             Reason::AcceptPolicy => "accept_policy",
             Reason::UnknownTarget => "unknown_target",
             Reason::ApiWriteForbidden => "api_write_forbidden",

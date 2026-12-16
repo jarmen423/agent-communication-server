@@ -226,10 +226,15 @@ async fn ws_upgrade(port: u16, query: &str, origin: Option<&str>) -> u16 {
         req.push_str(&format!("Origin: {origin}\r\n"));
     }
     req.push_str("\r\n");
+    ws_raw(port, req.as_bytes()).await
+}
+
+/// HTTP status the bridge answers `bytes` with.
+async fn ws_raw(port: u16, bytes: &[u8]) -> u16 {
     let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await
         .unwrap();
-    s.write_all(req.as_bytes()).await.unwrap();
+    s.write_all(bytes).await.unwrap();
     let mut buf = vec![0u8; 4096];
     let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut buf))
         .await
@@ -308,6 +313,13 @@ async fn refusals_drops_and_presence_are_audited_and_counted() {
     );
     let origin = hub.expect("auth_failure", "ws_origin", 1).await;
     assert_eq!(origin[0]["detail"], "http://evil.example");
+
+    // A request that starts with a blank line is refused as it arrives.
+    assert_eq!(ws_raw(hub.ws, b"\r\n\r\nGET /ws HTTP/1.1\r\n").await, 400);
+    let handshake = hub.expect("rate_limited", "ws_handshake", 1).await;
+    assert_eq!(handshake[0]["detail"], "malformed");
+    assert_eq!(handshake[0]["client_ip"], "127.0.0.1");
+    assert_eq!(handshake[0]["outcome"], "denied");
 
     // ── dropped messages ───────────────────────────────────────
     nc.publish("hub.pub.alice.chat", "not json at all".into())
@@ -451,6 +463,7 @@ async fn refusals_drops_and_presence_are_audited_and_counted() {
         ("acl_denied", "unknown_target", Some(1)),
         ("acl_denied", "accept_policy", Some(61)), // the first DM and all 60 replies
         ("rate_limited", "reply_lookup", None),    // depends on the bucket's refill
+        ("rate_limited", "ws_handshake", Some(1)),
         ("agent_joined", "registered", Some(1)),
         ("agent_joined", "heartbeat", Some(1)),
         ("agent_left", "presence_timeout", Some(1)),

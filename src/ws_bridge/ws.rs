@@ -6,6 +6,10 @@
 //! - `Origin` must match `state.allowed_origins` when the header is present
 //!   (browsers always send it). → 403
 //! - `?token=` must equal `state.token` when one is configured. → 401
+//!
+//! The upgrade runs under the connection's admission ticket: it has to be
+//! done by the handshake deadline, and until it is, the connection is one of
+//! the bridge's unanswered ones (see `admission.rs`).
 
 use anyhow::Result;
 use futures_util::{SinkExt, StreamExt};
@@ -15,6 +19,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tracing::{debug, warn};
 
+use super::admission::Ticket;
 use super::commands::handle_client_command;
 use super::config::normalize_origin;
 use super::http::percent_decode;
@@ -25,16 +30,21 @@ pub(super) async fn handle_websocket(
     stream: TcpStream,
     state: Arc<BridgeState>,
     peer: std::net::SocketAddr,
+    ticket: Ticket,
 ) -> Result<()> {
     let gate = state.clone();
     let client_ip = peer.ip().to_string();
     // The handshake callback's error type is tungstenite's rejection response.
     #[allow(clippy::result_large_err)]
-    let ws_stream =
+    let upgrade =
         tokio_tungstenite::accept_hdr_async(stream, move |req: &Request, resp: Response| {
             check_upgrade(req, &gate, &client_ip).map(|_| resp)
-        })
-        .await?;
+        });
+    // The head is already in the socket, so this is parsing it, the checks
+    // above and writing the answer. It still gets no time of its own.
+    let ws_stream = ticket.handshake(upgrade).await??;
+    // Token and Origin passed: from here on it is a session.
+    ticket.into_session()?;
     let (mut ws_tx, mut ws_rx) = ws_stream.split();
     let mut rx = state.event_tx.subscribe();
 

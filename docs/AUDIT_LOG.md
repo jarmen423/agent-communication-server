@@ -94,6 +94,7 @@ exported from zero, so a rule can tell "never happened" from "not exported".
 | | `ws_token` | a WebSocket upgrade with a missing or wrong `?token=` |
 | | `ws_origin` | a WebSocket upgrade from an `Origin` that is not allowed (`detail` = the origin) |
 | `rate_limited` | `reply_lookup` | a sender used up its 20 stored-reply lookups per second; the DM is then refused |
+| | `ws_handshake` | a WebSocket bridge connection the bridge closed before answering it. `detail` says why: `malformed` or `too_large` (the request head), `deadline` (not done in time, counted from the accept) or `evicted` (closed to make room for a newer connection). A browser's unused spare connection and a load balancer's TCP probe show up as `deadline` too. See `docs/SECURITY.md` |
 | `acl_denied` | `accept_policy` | a DM the recipient's accept policy refuses (`docs/ACCEPT_POLICY.md`) |
 | | `unknown_target` | a DM to an identity the manifest does not know |
 | | `api_write_forbidden` | a query-API write to a wave, session, lock or backup the caller doesn't own |
@@ -193,6 +194,8 @@ sum(rate(nats_hub_security_events_total{event="auth_failure",reason=~"ws_token|w
 
 # A caller is being throttled, or the endpoint is full.
 sum(rate(mcp_remote_security_events_total{event="rate_limited"}[5m])) by (reason) > 5
+# Somebody is holding or flooding the visualizer bridge with requests it never finishes.
+sum(rate(nats_hub_security_events_total{event="rate_limited",reason="ws_handshake"}[5m])) > 1
 increase(mcp_remote_security_events_total{event="rate_limited",reason="total_streams"}[5m]) > 0
 
 # Clients are holding answers they don't read.
@@ -217,7 +220,8 @@ increase(nats_hub_audit_dropped_total[10m]) > 0 or increase(mcp_remote_audit_dro
 - `src/router/audit_tests.rs`: presence, reserved identities, history
   overflow and a history write the database refuses.
 - `tests/wave_orchestrator.rs` (`foreign_sender`) and `tests/ws_bridge.rs`
-  (`ws_lagged`), next to the behaviour they report.
+  (`ws_lagged`), next to the behaviour they report. `tests/ws_bridge_lockout.rs`
+  floods the bridge; `tests/audit_events.rs` checks its `ws_handshake` line.
 - `tests/python/test_remote_mcp_audit.py`,
   `test_remote_mcp_limits.py`, `test_remote_mcp_flood.py`: the endpoint's
   events, that no credential reaches any log, and the counters under a

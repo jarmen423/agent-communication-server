@@ -419,7 +419,7 @@ server-side TLS already gives you confidentiality + authentication.
 The visualizer bridge is a second door into the hub, separate from NATS
 auth: it reads **all** bus traffic and publishes commands that can spawn
 workers (`ensure_worker` → `worker_supervisor.py` starts always-approve
-agents). Four controls protect it; use them together whenever the port is
+agents). Five controls protect it; use them together whenever the port is
 reachable by anything but localhost.
 
 - **Origin allowlist.** Browsers disclose which site opened the socket via
@@ -447,6 +447,37 @@ reachable by anything but localhost.
   request path, rejects `..` components and NUL bytes (raw or encoded), and
   canonicalizes the result — symlink escapes included — refusing anything
   that lands outside `--static-dir`.
+- **Unanswered connections are bounded.** The token is checked inside the
+  upgrade, so until a connection is a WebSocket session or has its static
+  response, the bridge knows nothing about its client. Such a connection:
+  - has **one deadline, counted from the accept**: 10 s for the request
+    head and the upgrade, 60 s for a static response. A new byte or a new
+    phase never restarts the clock, so sending slowly buys nothing;
+  - is refused **at the first byte that can't be a request head** (400, or
+    431 for a head over 16 KiB): a leading blank line or space, a bare
+    `\n`, a control byte, a TLS hello on the plain port, a request target
+    over 2048 bytes. The head must be `METHOD /target HTTP/1.x`,
+    `name: value` lines and an empty line, each ending in `\r\n`;
+  - is one of **at most 64** at a time. A 65th closes another: the oldest
+    of a peer address that holds more than 16 of them, else the oldest of
+    all. So a client that sends its request promptly always gets in,
+    however many idle sockets somebody holds open, and an address that
+    floods the bridge evicts its own connections first.
+
+  The bridge serves 256 connections in all. Unanswered ones can take 64 of
+  those; the rest can only be filled by sessions that passed the token
+  check. (Without a token, which hub-server allows on loopback only, any
+  local process can open sessions.) Every connection the bridge gives up on
+  is audited as `rate_limited`/`ws_handshake` (`docs/AUDIT_LOG.md`).
+
+  What this does not do:
+  - When every client has the same address (loopback, or a reverse proxy
+    in front of the bridge), eviction is oldest-first for all. A steady
+    stream of 64 or more new connections within the time a slow client
+    needs for a large file then cuts that download off. A buffering proxy
+    hides slow clients from the bridge in the first place.
+  - A flood of complete, valid requests is not limited here. Put a reverse
+    proxy in front of a bridge that untrusted networks can reach.
 
 ---
 

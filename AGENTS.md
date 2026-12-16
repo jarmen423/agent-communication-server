@@ -78,7 +78,7 @@ src/
 ├── analytics/               — Analytics trait, SurrealAnalytics, live metrics
 ├── delivery/                — stream/consumer setup, attach listener, replay rejection
 ├── wave/                    — merge gate + client validation/identifier re-exports
-├── ws_bridge/               — authenticated WebSocket bridge and static server
+├── ws_bridge/               — authenticated WebSocket bridge and static server; admission (deadline, head check, cap) for unanswered connections
 └── bin/                     — hub-server, hub-admin and its ACL helpers
 ```
 
@@ -308,6 +308,7 @@ runs the whole hosted flow locally.
 | `router_routing.rs`, `router_query_api.rs`, `router_stack.rs` | Routing decisions, query-API dispatch and limits, live hub-server checks |
 | `e2e_delegation.rs` | Real `hub-delegate` ↔ `hub-worker`/Python worker round trips (reply contract) |
 | `ws_bridge.rs` | Static-path traversal, Origin allowlist, WS token auth |
+| `ws_bridge_lockout.rs` | Unanswered bridge connections: blank-line and slow-client floods, one deadline from accept, eviction, malformed and oversized heads (Linux) |
 | `analytics.rs`, `metrics_tests.rs`, `events.rs`, `hub_connect_opts.rs` | Analytics, live metrics, event formatting, connect options |
 | `manifest_ops.rs`, `provenance_live.rs` | Identity manifest API ops and their gate; `meta.origin` on broadcasts and DMs, history filters, the durable stored copy (live NATS) |
 | `audit_events.rs`, `audit_in_process.rs` | Audit lines and `nats_hub_security_events_total` on a real hub-server (one event of each class, presence, replay); exact counts for query-API and lock denials |
