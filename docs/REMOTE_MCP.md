@@ -370,9 +370,11 @@ protocol with the MCP SDK's own OAuth client.
 - **The demo is open while it runs.** Consent auto-approves, so anyone who
   has the tunnel URLs can connect as the dev user. Run it with dev data only
   and stop it afterwards.
-- **CIMD fetching** is https-only, but private address ranges aren't
-  blocked (SSRF). A production authorization server must block them and
-  honour cache headers.
+- **CIMD fetching** is https-only and refuses a host that resolves to a
+  private, loopback or link-local address. It checks the address before the
+  fetch but doesn't pin it, so DNS rebinding can still reach one (SSRF). A
+  production authorization server must pin the resolved address and honour
+  cache headers.
 - **ChatGPT callbacks** come from H-0b research. The exact
   `connector/oauth/{callback_id}` shape and the stable redirect's host
   weren't confirmed against a live ChatGPT. Grok's OAuth requirements are
