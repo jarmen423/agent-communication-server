@@ -25,9 +25,24 @@ def test_validate_identity_accepts_single_tokens():
 
 
 def test_validate_identity_rejects_non_tokens():
-    for bad in ["", "a.b", "a b", "a*b", "a>b"]:
+    for bad in ["", "a.b", "a b", "a*b", "a>b", "alice\n", "b\u043eb", None]:
         with pytest.raises(ValueError):
             nats_connect.validate_identity(bad)
+
+
+def test_identity_length_cap_matches_rust():
+    """Same cap as the router: a longer identity would make hub-server
+    publish a subject NATS rejects by closing the connection."""
+    import re
+
+    src = (REPO_ROOT / "crates/client/src/protocol.rs").read_text()
+    rust = int(re.search(r"pub const MAX_IDENTITY_LEN: usize = (\d+);", src).group(1))
+    assert nats_connect.MAX_IDENTITY_LEN == rust
+    longest = "a" * rust
+    assert nats_connect.validate_identity(longest) == longest
+    with pytest.raises(ValueError):
+        nats_connect.validate_identity(longest + "a")
+    assert nats_connect._valid(longest + "a") is None
 
 
 # ── Bound subject strings (no live NATS needed) ────────────────────

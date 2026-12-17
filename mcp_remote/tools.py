@@ -5,7 +5,8 @@ Shared tools reuse the stdio server's schemas and annotations
 apps cap one tool call (ChatGPT reportedly at ~60 s, claude.ai at 240 s), so
 nothing waits longer than ``WAIT_CAP`` (50 s) and long results are paged.
 IDs that end up in NATS subjects are pattern-checked, so a tool argument
-can never add subject tokens or wildcards.
+can never add subject tokens or wildcards. The handlers recheck each
+pattern against the whole string (``handlers._whole_ids``).
 """
 
 from __future__ import annotations
@@ -168,7 +169,12 @@ def _shared() -> list[Tool]:
         tool = by_name[name]
         desc = (tool.description or "").replace(
             "NATS_HUB_IDENTITY", "your connector identity")
-        out.append(tool.model_copy(update={"description": desc}))
+        update = {"description": desc}
+        if name == "close_session":  # publishes on hub.pub.<me>.session.<session_id>
+            schema = tool.inputSchema
+            update["inputSchema"] = {**schema, "properties": {
+                **schema["properties"], "session_id": SESSION_ID}}
+        out.append(tool.model_copy(update=update))
     return out
 
 

@@ -45,6 +45,22 @@ pub(in crate::query_api) async fn session_create(s: &dyn Storage, p: &Value) -> 
         Ok(s) => s,
         Err(e) => return ApiResponse::err(format!("bad session record: {e}")),
     };
+    // An API-created session id is one NATS token (it names the
+    // `session.<id>` channel) and never has the `--` of a wave task's session
+    // `<wave>--<task>`: only the orchestrator creates those, and it keeps a
+    // record that already exists. Any agent could otherwise create
+    // `<wave>--<task>` first, as its own orchestrator: the worker then saved
+    // the task's backend_ctx into that record (readable by its creator), who
+    // could resume the task's conversation after a worker restart.
+    let id = session.session_id.as_str();
+    if !crate::protocol::valid_identity(id) || id.contains(crate::wave::SESSION_ID_SEPARATOR) {
+        return ApiResponse::err(format!(
+            "invalid session_id '{id}': use 1 to {} of [A-Za-z0-9_-] without '{}' \
+             (reserved for wave task sessions)",
+            crate::protocol::MAX_IDENTITY_LEN,
+            crate::wave::SESSION_ID_SEPARATOR
+        ));
+    }
     match s.create_session(session).await {
         Ok(()) => ApiResponse::ok(json!({"created": true})),
         Err(e) => ApiResponse::err(e.to_string()),

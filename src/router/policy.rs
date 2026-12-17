@@ -114,6 +114,12 @@ impl ControlPlane {
         for mut notice in notices {
             notice.meta.reply_to = Some(refused.meta.id.clone());
             let dest = format!("channel.{}", notice.meta.channel);
+            // Notice channels are validated identities and task channels, so
+            // this never fires today; it keeps an invalid subject from turning
+            // a refusal into a durable NAK loop if that ever changes.
+            if !crate::protocol::subjects::is_literal_subject(&dest) {
+                continue;
+            }
             let Some(bytes) = self.core.encode_within_limit("rejection", &mut notice) else {
                 continue;
             };

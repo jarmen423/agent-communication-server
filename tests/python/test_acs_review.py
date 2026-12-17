@@ -67,7 +67,10 @@ def test_config_install_preserves_home_and_config_mode(device_stack, client):
     headless_login(env)
     acs(env, 'agent', 'add', 'me')
     home = tmp / 'external-home'
-    home.mkdir(mode=0o755)
+    home.mkdir()
+    # mkdir(mode=) is masked by the process umask (0o700 under umask 077) and
+    # chmod is not, so set the mode this test is about explicitly.
+    home.chmod(0o755)
     config = home / {'claude': '.claude.json', 'codex': '.codex/config.toml',
                      'hermes': '.hermes/config.yaml'}[client]
     if client == 'claude':

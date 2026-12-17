@@ -68,7 +68,7 @@ Follow the same operations as the readable provisioning block in
 4. Create users with `nsc add user --account YOUR_TENANT --name AGENT -K ROLE
    --expiry 1d`, then `nsc generate creds --account YOUR_TENANT --name AGENT
    --output-file /secure/creds/AGENT.creds`. Agent names must pass the same
-   rules as `hub-admin add-agent`: `[A-Za-z0-9_-]+`, no reserved component
+   rules as `hub-admin add-agent`: `[A-Za-z0-9_-]{1,128}`, no reserved component
    names or API namespaces. The component credential is named `hub-server`.
 5. Generate `nsc generate config --nats-resolver --config-file resolver.conf`.
    Set its resolver directory to persistent private storage. Include it in

@@ -40,14 +40,17 @@ class JwksTokenVerifier:
         self.resource = resource
         self.jwks_url = jwks_url or f"{self.issuer}/.well-known/jwks.json"
         self._keys: dict[str, Any] = {}
-        self._fetched_at = 0.0
+        self._fetched_at = float("-inf")  # last fetch attempt (monotonic); none yet
         self._lock = asyncio.Lock()
 
     async def _refresh(self, force: bool) -> None:
         async with self._lock:
             if not force and self._keys:
                 return
-            if time.monotonic() - self._fetched_at < JWKS_MIN_REFRESH and self._keys:
+            # At most one attempt per JWKS_MIN_REFRESH, keys or not: while the
+            # control plane is down or serves no keys, requests must not each
+            # trigger a fetch.
+            if time.monotonic() - self._fetched_at < JWKS_MIN_REFRESH:
                 return
             self._fetched_at = time.monotonic()
             try:

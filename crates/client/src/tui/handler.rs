@@ -95,10 +95,8 @@ fn handle_key(app: &mut App, key: crossterm::event::KeyEvent) {
                 app.feed_follow = false; // scrolled up → disengage auto-follow
             }
         }
-        KeyCode::Char('G') | KeyCode::End => {
-            if app.focus == super::model::PanelFocus::Feed {
-                app.feed_follow = true; // jump to bottom → re-engage auto-follow
-            }
+        KeyCode::Char('G') | KeyCode::End if app.focus == super::model::PanelFocus::Feed => {
+            app.feed_follow = true; // jump to bottom → re-engage auto-follow
         }
         _ => {}
     }

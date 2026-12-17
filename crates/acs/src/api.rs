@@ -44,13 +44,23 @@ impl Api {
         {
             bail!("control-plane URL requires HTTPS (HTTP allowed only on loopback) and no embedded credentials");
         }
+        let mut client = Client::builder()
+            .timeout(Duration::from_secs(20))
+            .redirect(reqwest::redirect::Policy::none());
+        // Plain HTTP goes only to loopback; a proxy from HTTP_PROXY/ALL_PROXY
+        // would see the tokens in cleartext.
+        if url.scheme() == "http" {
+            client = client.no_proxy();
+        }
         Ok(Self {
             server: server.trim_end_matches('/').to_owned(),
-            client: Client::builder()
-                .timeout(Duration::from_secs(20))
-                .redirect(reqwest::redirect::Policy::none())
-                .build()?,
+            client: client.build()?,
         })
+    }
+
+    /// The URL of `path`, which always starts with `/`.
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.server)
     }
 
     pub async fn request(
@@ -72,9 +82,7 @@ impl Api {
         body: Value,
         deadline: Instant,
     ) -> Result<Value> {
-        let builder = self
-            .client
-            .request(method, format!("{}{path}", self.server));
+        let builder = self.client.request(method, self.url(path));
         // RFC 8628 device requests use application/x-www-form-urlencoded.
         let mut req = if path == "/device/code" || path == "/device/token" {
             builder.form(&body)
@@ -154,10 +162,11 @@ pub fn string(value: &Value, name: &str) -> Result<String> {
 pub fn accept(root: &Path, state: &mut State, value: &Value) -> Result<()> {
     local::store_refresh(root, &string(value, "refresh_token")?)?;
     state.access_token = string(value, "access_token")?;
-    state.access_expires_at = local::now()
-        + value["expires_in"]
+    state.access_expires_at = local::now().saturating_add(
+        value["expires_in"]
             .as_u64()
-            .context("missing token expiry")?;
+            .context("missing token expiry")?,
+    );
     if !root.join("device.json").exists()
         && root.join("state.json").exists()
         && root == crate::tenants::device_root(root)
@@ -247,7 +256,8 @@ pub async fn login(
         if verify.origin() != Url::parse(&api.server)?.origin() {
             bail!("foreign verification URL refused");
         }
-        let lifetime = code["expires_in"].as_u64().unwrap_or(300);
+        // Whatever the server says: an hour at most, polled every 1–60 s.
+        let lifetime = code["expires_in"].as_u64().unwrap_or(300).min(3_600);
         println!("Open {url}");
         println!(
             "and approve this device (the link expires in {} min)",
@@ -272,8 +282,8 @@ pub async fn login(
                 eprintln!("could not open browser; use the printed URL");
             }
         }
-        let mut interval = code["interval"].as_u64().unwrap_or(5).max(1);
-        let deadline = local::now() + lifetime;
+        let mut interval = code["interval"].as_u64().unwrap_or(5).clamp(1, 60);
+        let deadline = local::now().saturating_add(lifetime);
         loop {
             if local::now() >= deadline {
                 bail!("device login expired; run acs login again");
@@ -321,4 +331,4 @@ pub async fn login(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

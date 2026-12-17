@@ -22,6 +22,23 @@ import hub_handlers  # noqa: E402
 import hub_locks  # noqa: E402
 
 
+# ── Unit: path normalization mirrors the Rust lock service ─────
+
+
+@pytest.mark.parametrize("raw,expected", [
+    (" src/lib.rs ", "src/lib.rs"), ("./src/", "src/"), ("/abs/x", "abs/x"),
+    # Aliases of src/main.rs (regression: they never conflicted with it).
+    ("src/../src/main.rs", "src/main.rs"), ("src//main.rs", "src/main.rs"),
+    ("src/./main.rs", "src/main.rs"), ("/./src/main.rs", "src/main.rs"),
+    ("src\\main.rs", "src/main.rs"), ("./././src/main.rs", "src/main.rs"),
+    ("src//", "src/"), ("src/.", "src/"), ("src/x/..", "src/"),
+    ("  ", None), ("./", None), ("..", None), ("../x", None), ("src/../..", None),
+    ("/", None), (".", None), ("a/ b /c", "a/b/c"), ("/ \\", None), ("src/ ", "src/"),
+])
+def test_normalize_path_matches_rust(raw, expected):
+    assert hub_locks._normalize_path(raw) == expected
+
+
 # ── Unit: handlers map to the right hub.api ops ────────────────
 
 

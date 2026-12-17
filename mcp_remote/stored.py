@@ -22,7 +22,7 @@ from typing import Any
 import nats.errors
 
 import hub_delivery
-from hub_primitives import is_task_completion, summarize_env
+from hub_primitives import is_task_completion, json_object, summarize_env
 
 REQUEST_TIMEOUT = 3.0
 MAX_SCAN = 20_000  # messages read back for one task channel (stream keeps 10k per subject)
@@ -95,15 +95,17 @@ class TaskView:
                 break
 
     def _feed(self, env: dict) -> None:
-        meta = env.get("meta") or {}
+        # Any identity in the tenant can post any JSON payload here, and each
+        # tool call rereads the channel from the start: never raise on one.
+        meta = json_object(env.get("meta"))
+        payload = json_object(env.get("payload"))
         kind = meta.get("kind")
         if is_task_completion(env, self.task_id, self.worker, self.caller):
             if self.result is None:
                 self.result = env
-        elif (env.get("payload") or {}).get("rejected") is True:
+        elif payload.get("rejected") is True:
             return
         elif kind in ("status", "event"):
-            payload = env.get("payload") or {}
             if kind == "status" and isinstance(payload.get("status"), str):
                 self.last_status = payload["status"]
             self.events = (self.events + [{"from": meta.get("from"), "kind": kind,

@@ -11,11 +11,25 @@ pub struct TimeRange {
     pub until: Option<DateTime<Utc>>,
 }
 
+/// Longest look-back a caller can ask for: 100 years, in seconds.
+pub const MAX_LOOKBACK_SECS: i64 = 100 * 366 * 24 * 60 * 60;
+
+/// The instant `secs` seconds before now, with `secs` clamped to
+/// `0..=MAX_LOOKBACK_SECS`.
+///
+/// Look-back windows come straight from API callers (`stats.*` `secs`,
+/// `agent.find` `alive_within_secs`), and chrono panics when a `Duration` or
+/// `DateTime - Duration` leaves its range: one request with
+/// `"secs": 9223372036854775807` panicked the query-API handler.
+pub fn secs_ago(secs: i64) -> DateTime<Utc> {
+    Utc::now() - chrono::Duration::seconds(secs.clamp(0, MAX_LOOKBACK_SECS))
+}
+
 impl TimeRange {
-    /// Window covering the last `secs` seconds (until now).
+    /// Window covering the last `secs` seconds (until now); see [`secs_ago`].
     pub fn last(secs: i64) -> Self {
         Self {
-            since: Utc::now() - chrono::Duration::seconds(secs),
+            since: secs_ago(secs),
             until: None,
         }
     }

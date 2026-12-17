@@ -39,15 +39,37 @@ pub fn clamp_ttl(secs: u64) -> u64 {
     secs.clamp(MIN_TTL_SECS, MAX_TTL_SECS)
 }
 
-/// Normalize one path entry: trim, drop leading `./` and `/`. `None` when
-/// nothing meaningful remains. A trailing `/` marks a directory prefix.
+/// Normalize one path entry to the one spelling every lock compares by: read
+/// `\` as `/`, trim every segment, drop empty and `.` segments (`./a`,
+/// `a//b`, `/a`, `a/ /b`) and resolve `..` against the segment before it. `None` when nothing remains or
+/// `..` climbs above the root. A trailing `/` (or a trailing `.`/`..`
+/// segment) marks a directory prefix.
+///
+/// Locks only conflict when their normalized paths overlap, so before this
+/// `src/../src/main.rs`, `src//main.rs` or `src\main.rs` never conflicted
+/// with a lock on `src/main.rs`, and `src//` covered nothing under `src/`.
 pub fn normalize_path(raw: &str) -> Option<String> {
-    let mut p = raw.trim();
-    while let Some(rest) = p.strip_prefix("./") {
-        p = rest;
+    let raw = raw.replace('\\', "/");
+    let mut segments: Vec<&str> = Vec::new();
+    let mut dir = false;
+    for segment in raw.split('/').map(str::trim) {
+        dir = matches!(segment, "" | "." | "..");
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            name => segments.push(name),
+        }
     }
-    let p = p.trim_start_matches('/');
-    (!p.is_empty()).then(|| p.to_string())
+    if segments.is_empty() {
+        return None;
+    }
+    let mut path = segments.join("/");
+    if dir {
+        path.push('/');
+    }
+    Some(path)
 }
 
 /// Do two lock paths overlap? Equal paths overlap; a directory prefix
@@ -330,6 +352,29 @@ mod tests {
         assert_eq!(normalize_path("/abs/x").unwrap(), "abs/x");
         assert!(normalize_path("  ").is_none());
         assert!(normalize_path("./").is_none());
+        // Regression: these spellings of src/main.rs used to stay distinct,
+        // so locks on them never conflicted.
+        for alias in [
+            "src/../src/main.rs",
+            "src//main.rs",
+            "src/./main.rs",
+            "/./src/main.rs",
+            "src\\main.rs",
+            "./././src/main.rs",
+        ] {
+            assert_eq!(normalize_path(alias).unwrap(), "src/main.rs", "{alias}");
+        }
+        for dir in ["src//", "src/.", "src/x/..", "src\\", "src/ "] {
+            assert_eq!(normalize_path(dir).unwrap(), "src/", "{dir}");
+            assert!(paths_overlap(&normalize_path(dir).unwrap(), "src/x.rs"));
+        }
+        // Found by the normalization property: "/ \\" gave " /", which
+        // normalized again to nothing.
+        assert_eq!(normalize_path("a/ b /c").unwrap(), "a/b/c");
+        assert!(normalize_path("/ \\").is_none());
+        for outside in ["..", "../x", "src/../..", "/", "."] {
+            assert!(normalize_path(outside).is_none(), "{outside}");
+        }
     }
 
     #[test]

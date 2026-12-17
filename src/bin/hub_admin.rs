@@ -47,8 +47,14 @@ use clap::{Args, Parser, Subcommand};
 
 #[path = "hub_admin/acl.rs"]
 mod acl;
+#[cfg(test)]
+#[path = "hub_admin/acl_props.rs"]
+mod acl_props;
 #[path = "hub_admin/manifest.rs"]
 mod manifest;
+#[cfg(test)]
+#[path = "../../crates/client/tests/prop_support/mod.rs"]
+mod prop_support;
 use acl::{
     check_channel, check_identity, check_secret, hub_server_entry, user_entry, JsNames, ROLES,
 };

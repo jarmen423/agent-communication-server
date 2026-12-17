@@ -40,10 +40,14 @@ pub fn default_allowed_origins(ws_addr: &str) -> Vec<String> {
 /// scheme's default dropped — so `http://host`, `http://host/` and
 /// `http://host:80` all compare equal.
 pub fn normalize_origin(origin: &str) -> String {
-    let o = origin.trim().trim_end_matches('/');
+    let o = origin.trim();
+    // Only the scheme-less form needs its trailing `/` trimmed: below, the
+    // authority already stops at the first `/`. Trimming first also ate the
+    // `//` of an empty authority, so `http://:` gave `http://`, which gave
+    // `http:` (found by the idempotence property).
     let (scheme, rest) = match o.split_once("://") {
         Some((s, r)) => (s.to_ascii_lowercase(), r),
-        None => return o.to_ascii_lowercase(),
+        None => return o.trim_end_matches('/').to_ascii_lowercase(),
     };
     let authority = rest.split('/').next().unwrap_or(rest);
     // Split host and port; an IPv6 literal keeps its brackets.
@@ -53,9 +57,10 @@ pub fn normalize_origin(origin: &str) -> String {
             None => (authority.to_string(), String::new()),
         }
     } else {
+        // An empty port (`host:`) is the default port, like no port.
         match authority.rsplit_once(':') {
-            Some((h, p)) => (h.to_string(), p.to_string()),
-            None => (authority.to_string(), String::new()),
+            Some((h, p)) if !p.is_empty() => (h.to_string(), p.to_string()),
+            _ => (authority.trim_end_matches(':').to_string(), String::new()),
         }
     };
     let is_default_port = matches!(
@@ -155,6 +160,20 @@ mod tests {
         assert_eq!(normalize_origin("http://[::1]:9191/"), "http://[::1]:9191");
         // ws/wss schemes also normalize on their default ports
         assert_eq!(normalize_origin("ws://a.com:80"), "ws://a.com");
+        assert_eq!(normalize_origin("http://a.com:"), "http://a.com");
+        // Found by the idempotence property: each pass used to drop one more
+        // `/` or `:` of these.
+        for odd in [
+            "http://:",
+            "http://::",
+            "http://",
+            "http:///",
+            "null/",
+            "HTTP://A.com//x",
+        ] {
+            let once = normalize_origin(odd);
+            assert_eq!(normalize_origin(&once), once, "{odd}");
+        }
         // scheme case doesn't matter for the default-port check either
         assert_eq!(normalize_origin("HTTP://A.com:80"), "http://a.com");
     }

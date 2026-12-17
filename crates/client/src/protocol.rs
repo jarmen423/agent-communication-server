@@ -106,12 +106,26 @@ impl Envelope {
     }
 }
 
-/// Returns true when `identity` is a valid identity token: one or more
-/// characters from `[A-Za-z0-9_-]` and nothing else (contract §4.1). NATS
-/// subjects use `.` as the token separator, so an identity containing `.` or
-/// `*`/`>` would corrupt bound subjects; empty identities are rejected too.
+/// Longest identity, in bytes.
+///
+/// Identities end up inside every subject the hub builds for an agent
+/// (`hub.pub.<id>.…`, `channel.inbox.<id>`, `_INBOX.<id>.…`, the
+/// `inbox-<id>` consumer and its `$JS.ACK.…` subjects), and nats-server
+/// closes any connection that sends a protocol line longer than its
+/// `max_control_line` (4096 bytes by default). Without a cap, one DM whose
+/// `meta.to` is a few kilobytes of `[A-Za-z0-9_-]` made the router publish
+/// an over-long `channel.inbox.<to>` and lose hub-server's shared connection.
+/// 128 matches wave/task ids (`wave::MAX_ID_LEN`).
+pub const MAX_IDENTITY_LEN: usize = 128;
+
+/// Returns true when `identity` is a valid identity token: 1 to
+/// [`MAX_IDENTITY_LEN`] characters from `[A-Za-z0-9_-]` and nothing else
+/// (contract §4.1). NATS subjects use `.` as the token separator, so an
+/// identity containing `.` or `*`/`>` would corrupt bound subjects; empty
+/// identities are rejected too.
 pub fn valid_identity(identity: &str) -> bool {
     !identity.is_empty()
+        && identity.len() <= MAX_IDENTITY_LEN
         && identity
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
@@ -124,7 +138,7 @@ pub fn require_valid_identity(identity: &str) -> anyhow::Result<()> {
         Ok(())
     } else {
         anyhow::bail!(
-            "invalid identity '{identity}': must be one or more of [A-Za-z0-9_-] (no '.', '*', '>')"
+            "invalid identity '{identity}': must be 1 to {MAX_IDENTITY_LEN} of [A-Za-z0-9_-] (no '.', '*', '>')"
         )
     }
 }
@@ -174,6 +188,34 @@ pub mod subjects {
 
     /// Default NATS request-reply inbox prefix.
     pub const INBOX_ROOT: &str = "_INBOX";
+
+    /// Longest subject the hub publishes to, in bytes: far below
+    /// nats-server's default `max_control_line` (4096 bytes), which bounds
+    /// the whole `HPUB <subject> <reply> <hdr> <total>` line, and above any
+    /// subject built from valid identities and wave/task ids.
+    pub const MAX_SUBJECT_LEN: usize = 1024;
+
+    /// True when `subject` is safe to publish to verbatim: 1 to
+    /// [`MAX_SUBJECT_LEN`] bytes of non-empty `.`-separated tokens made of
+    /// printable ASCII, with no `*` or `>` anywhere (a literal subject, never
+    /// a wildcard).
+    ///
+    /// The router checks every destination it computes with this, so nothing
+    /// a client sends makes hub-server publish whitespace (NATS refuses it;
+    /// under `--durable` the ingress message was retried forever), a
+    /// wildcard (delivered to every wildcard subscriber of that subtree),
+    /// control bytes, or a line long enough for nats-server to drop
+    /// hub-server's connection.
+    pub fn is_literal_subject(subject: &str) -> bool {
+        !subject.is_empty()
+            && subject.len() <= MAX_SUBJECT_LEN
+            && subject.split('.').all(|token| {
+                !token.is_empty()
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_graphic() && b != b'*' && b != b'>')
+            })
+    }
 
     /// Per-identity request-reply inbox prefix `_INBOX.<identity>`
     /// (contract C1). Clients connect with this prefix so their replies land
@@ -233,5 +275,84 @@ pub mod subjects {
     /// Hub send channel name for a wave task.
     pub fn wave_task_channel_name(wave_id: &str, task_id: &str) -> String {
         format!("wave.{wave_id}.task.{task_id}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identity_length_is_capped() {
+        let longest = "a".repeat(MAX_IDENTITY_LEN);
+        assert!(valid_identity(&longest));
+        // Regression: no upper bound let a multi-kilobyte `meta.to` through,
+        // and the router's `channel.inbox.<to>` then overflowed NATS's
+        // 4096-byte control line, so the server dropped hub-server's
+        // connection.
+        for len in [MAX_IDENTITY_LEN + 1, 4096, 5000] {
+            let id = "a".repeat(len);
+            assert!(!valid_identity(&id), "{len}-byte identity accepted");
+            let err = require_valid_identity(&id).unwrap_err().to_string();
+            assert!(err.contains("1 to 128"), "{err}");
+        }
+    }
+
+    #[test]
+    fn literal_subjects_have_no_wildcards_whitespace_or_excess_length() {
+        use subjects::{is_literal_subject, MAX_SUBJECT_LEN};
+        for ok in [
+            "a",
+            "channel.inbox.bob",
+            "channel.task.4f0c-9",
+            "x.$JS.y",
+            "a:b@c",
+        ] {
+            assert!(is_literal_subject(ok), "{ok:?} rejected");
+        }
+        let long = "a".repeat(MAX_SUBJECT_LEN + 1);
+        for bad in [
+            "",
+            ".",
+            "a.",
+            ".a",
+            "a..b",
+            "a b",
+            "a\tb",
+            "a\r\nPUB x 1",
+            "a.*",
+            "a.>",
+            "a*b",
+            "a>b",
+            "a\u{0}",
+            "a\u{7f}",
+            "caf\u{e9}",
+            long.as_str(),
+        ] {
+            assert!(!is_literal_subject(bad), "{bad:?} accepted");
+        }
+        assert!(is_literal_subject(&"a".repeat(MAX_SUBJECT_LEN)));
+    }
+
+    #[test]
+    fn identities_are_one_ascii_token() {
+        for bad in [
+            "",
+            "a.b",
+            "a*",
+            "*",
+            ">",
+            "a b",
+            "a\n",
+            "a\0",
+            "café",
+            "bоb",
+            "a\u{200b}b",
+        ] {
+            assert!(!valid_identity(bad), "{bad:?} accepted");
+        }
+        for ok in ["a", "A-z_09", "hub-server", "-", "_"] {
+            assert!(valid_identity(ok), "{ok:?} rejected");
+        }
     }
 }

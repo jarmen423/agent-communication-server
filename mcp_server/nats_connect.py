@@ -98,6 +98,15 @@ def _first(explicit: Any, env_name: str) -> Any:
 _IDENTITY_CHARS = frozenset(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 )
+#: Longest identity, in bytes. Same as `MAX_IDENTITY_LEN` in
+#: crates/client/src/protocol.rs: identities are embedded in every subject the
+#: hub builds, and NATS drops a connection whose protocol line is too long.
+MAX_IDENTITY_LEN = 128
+
+
+def _is_identity(identity: object) -> bool:
+    return (isinstance(identity, str) and 0 < len(identity) <= MAX_IDENTITY_LEN
+            and all(c in _IDENTITY_CHARS for c in identity))
 
 
 def validate_identity(identity: str) -> str:
@@ -105,21 +114,19 @@ def validate_identity(identity: str) -> str:
 
     Identities are embedded in bound subjects (`hub.pub.<id>.<channel>`,
     `hub.register.<id>`, `hub.presence.<id>`, `hub.api.<id>.<op>`), so they
-    must be exactly one NATS token drawn from `[A-Za-z0-9_-]` — no `.`,
-    `*`, `>`, spaces, or empty strings.
+    must be exactly one NATS token of 1 to 128 characters drawn from
+    `[A-Za-z0-9_-]` — no `.`, `*`, `>`, spaces, or empty strings.
     """
-    if not identity or any(c not in _IDENTITY_CHARS for c in identity):
+    if not _is_identity(identity):
         raise ValueError(
-            f"invalid identity {identity!r}: must be one or more of "
+            f"invalid identity {identity!r}: must be 1 to {MAX_IDENTITY_LEN} of "
             "[A-Za-z0-9_-] (no '.', '*', '>')"
         )
     return identity
 
 
 def _valid(identity: Optional[str]) -> Optional[str]:
-    if identity and all(c in _IDENTITY_CHARS for c in identity):
-        return identity
-    return None
+    return identity if _is_identity(identity) else None
 
 
 def credentials_identity(path: Optional[str]) -> Optional[str]:

@@ -363,3 +363,31 @@ async fn session_filter_smoke() {
     let all = s.list_sessions(&SessionFilter::new()).await.unwrap();
     assert_eq!(all.len(), 1);
 }
+
+#[tokio::test]
+async fn out_of_range_retention_ages_keep_everything() {
+    // Regression: an age chrono can't represent became zero
+    // (`from_std(..).unwrap_or(zero)`), so `--retention-days 200000000000`
+    // deleted every unprotected envelope on the first pass, and a
+    // representable but too-old age (100000000 days) panicked the pruner.
+    let s = setup().await;
+    let now = Utc::now();
+    for days in [400, 2, 0] {
+        s.store_envelope(&env_at("a", "chan.a", now - chrono::Duration::days(days)))
+            .await
+            .unwrap();
+    }
+    for age in [
+        Duration::MAX,
+        Duration::from_secs(u64::MAX),
+        Duration::from_secs(100_000_000 * 86_400),
+        Duration::from_secs(200_000_000_000u64.saturating_mul(86_400)),
+    ] {
+        let mut p = policy();
+        p.max_envelope_age = Some(age);
+        p.terminal_retention = Some(age);
+        let r = run_pass(&s, &p).await.unwrap();
+        assert_eq!(r.envelopes_age, 0, "age {age:?} pruned envelopes");
+        assert_eq!(envelope_count(&s).await, 3, "age {age:?}");
+    }
+}

@@ -328,6 +328,133 @@ async fn invalid_meta_to_is_dropped() {
 }
 
 #[tokio::test]
+async fn oversize_recipient_is_dropped_not_published() {
+    // Regression: `meta.to` had no length cap, so a DM to a 5 KB identity
+    // made the router publish `channel.inbox.<5 KB>`. nats-server closes a
+    // connection whose protocol line exceeds `max_control_line` (4096), and
+    // that connection is hub-server's (router, query API, orchestrator); with
+    // `--durable` the unacked ingress message replayed it forever.
+    let core = RouterCore::new();
+    for len in [crate::protocol::MAX_IDENTITY_LEN + 1, 5000] {
+        let env =
+            Envelope::new("alice", "chat", MessageKind::Message, json!({})).to("x".repeat(len));
+        for subject in ["hub.pub.alice.chat", "hub.send.chat"] {
+            assert!(
+                core.on_send(subject, &bytes(&env)).is_none(),
+                "{len}-byte meta.to routed on {subject}"
+            );
+        }
+    }
+    let longest = "x".repeat(crate::protocol::MAX_IDENTITY_LEN);
+    let env = Envelope::new("alice", "chat", MessageKind::Message, json!({})).to(&longest);
+    let (dest, _, _) = core.on_send("hub.pub.alice.chat", &bytes(&env)).unwrap();
+    assert_eq!(dest, format!("channel.inbox.{longest}"));
+}
+
+#[tokio::test]
+async fn legacy_send_routes_by_subject_not_meta_channel() {
+    // Regression: the legacy path kept the self-asserted `meta.channel` and
+    // `finish_send` routed by it, so the payload chose the destination.
+    let core = RouterCore::new();
+    for claimed in ["inbox.victim", "a b", "x\ty", "*", "task.>", ""] {
+        let env = Envelope::new("legacy", claimed, MessageKind::Message, json!({}));
+        let (dest, routed, publish) = core.on_send("hub.send.chat", &bytes(&env)).unwrap();
+        assert_eq!(dest, "channel.chat", "meta.channel {claimed:?}");
+        assert_eq!(routed.meta.channel, "chat");
+        assert!(routed.meta.to.is_none());
+        assert_eq!(
+            Envelope::from_json_bytes(&publish).unwrap().meta.channel,
+            "chat"
+        );
+    }
+}
+
+#[tokio::test]
+async fn destinations_are_always_literal_subjects() {
+    // A bound channel token comes from the NATS subject, which may carry
+    // wildcards and control bytes (nats-server delivers `hub.pub.alice.*`
+    // like any publish); none of it may reach a router publish.
+    let metrics = Arc::new(crate::MetricsCollector::default());
+    let mut core = RouterCore::new();
+    core.metrics = Some(metrics.clone());
+    let env = Envelope::new("alice", "chat", MessageKind::Message, json!({}));
+    let long = format!(
+        "hub.pub.alice.{}",
+        "c".repeat(crate::protocol::subjects::MAX_SUBJECT_LEN)
+    );
+    let bad = [
+        "hub.pub.alice.*",
+        "hub.pub.alice.>",
+        "hub.pub.alice.inbox.*",
+        "hub.pub.alice.task.>",
+        "hub.pub.alice.a*b",
+        "hub.pub.alice.a\u{0}b",
+        "hub.pub.alice.a\u{7f}b",
+        "hub.pub.alice.caf\u{e9}",
+        long.as_str(),
+    ];
+    for subject in bad {
+        assert!(
+            core.on_send(subject, &bytes(&env)).is_none(),
+            "{subject:?} routed"
+        );
+    }
+    assert_eq!(
+        metrics
+            .router_invalid_subject_dropped_total
+            .load(std::sync::atomic::Ordering::Relaxed),
+        bad.len() as u64
+    );
+    let (dest, _, _) = core
+        .on_send("hub.pub.alice.task.abc-1", &bytes(&env))
+        .unwrap();
+    assert_eq!(dest, "channel.task.abc-1");
+}
+
+#[tokio::test]
+async fn malformed_send_subjects_are_never_legacy_sends() {
+    // Found by routed_envelopes_obey_the_routing_contract: "hub.pub.a." has
+    // no channel token, so it wasn't a bound subject and fell through to the
+    // legacy path (self-asserted `meta.from`, routed to channel.unknown).
+    let core = RouterCore::new();
+    let env = Envelope::new("mallory", "chat", MessageKind::Message, json!({}));
+    for subject in [
+        "hub.pub.a.",
+        "hub.pub.a",
+        "hub.pub",
+        "hub.send",
+        "hub.send.",
+        "other.x",
+    ] {
+        assert!(core.on_send(subject, &bytes(&env)).is_none(), "{subject}");
+    }
+    assert!(core.on_send("hub.send.chat", &bytes(&env)).is_some());
+    assert!(core.on_send("hub.pub.alice.chat", &bytes(&env)).is_some());
+}
+
+#[tokio::test]
+async fn router_clock_dates_every_routed_envelope() {
+    // Regression: `meta.timestamp` came from the sender. History is ordered
+    // and paged by it, so year-2099 rows sat above everyone's history, and
+    // 1000 rows with one timestamp stalled the scoped paging cursor.
+    let core = RouterCore::new();
+    let forged = chrono::DateTime::parse_from_rfc3339("2099-01-01T00:00:00Z")
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    for (subject, to) in [("hub.pub.alice.chat", Some("bob")), ("hub.send.chat", None)] {
+        let mut env = Envelope::new("alice", "chat", MessageKind::Message, json!({}));
+        env.meta.to = to.map(String::from);
+        env.meta.timestamp = forged;
+        let before = chrono::Utc::now();
+        let (_, routed, publish) = core.on_send(subject, &bytes(&env)).unwrap();
+        let after = chrono::Utc::now();
+        assert!(routed.meta.timestamp >= before && routed.meta.timestamp <= after);
+        let on_wire = Envelope::from_json_bytes(&publish).unwrap();
+        assert_eq!(on_wire.meta.timestamp, routed.meta.timestamp);
+    }
+}
+
+#[tokio::test]
 async fn bound_send_overwrites_meta_channel_from_subject() {
     let core = RouterCore::new();
     // body claims another channel; the subject decides

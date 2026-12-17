@@ -231,3 +231,81 @@ fn reconcile(source: &[u8], target: &[u8]) -> Result<Vec<u8>> {
     }
     bail!("credential content differs")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use std::sync::OnceLock;
+
+    /// A few user seeds, made once: deriving a key is slow in debug builds.
+    fn seeds() -> &'static [String] {
+        static SEEDS: OnceLock<Vec<String>> = OnceLock::new();
+        SEEDS.get_or_init(|| {
+            (0..3)
+                .map(|_| nkeys::KeyPair::new_user().seed().unwrap())
+                .collect()
+        })
+    }
+
+    /// A credential file for `seed` whose JWT was issued at `iat` and
+    /// expires at `exp`.
+    fn creds(seed: &str, (exp, iat): (u64, u64)) -> Vec<u8> {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+        let claims = URL_SAFE_NO_PAD.encode(json!({"exp": exp, "iat": iat}).to_string());
+        format!(
+            "-----BEGIN NATS USER JWT-----\nhdr.{claims}.sig\n------END NATS USER JWT------\n\n\
+             -----BEGIN USER NKEY SEED-----\n{seed}\n------END USER NKEY SEED------\n"
+        )
+        .into_bytes()
+    }
+
+    /// Which pooled key a well-formed file holds, and its JWT's (exp, iat).
+    type Made = Option<(usize, (u64, u64))>;
+
+    /// Arbitrary bytes, well-formed credential files (with how they were
+    /// made), and such files with a byte changed or the rest cut off.
+    fn file() -> impl Strategy<Value = (Vec<u8>, Made)> {
+        let age = prop_oneof![any::<(u64, u64)>(), (0_u64..3, 0_u64..3)];
+        let good = (0..seeds().len(), age)
+            .prop_map(|(key, age)| (creds(&seeds()[key], age), Some((key, age))));
+        prop_oneof![
+            3 => prop::collection::vec(any::<u8>(), 0..300).prop_map(|bytes| (bytes, None)),
+            2 => good.clone(),
+            2 => (good, any::<prop::sample::Index>(), any::<u8>(), any::<bool>()).prop_map(
+                |((mut file, _), at, byte, cut)| {
+                    let at = at.index(file.len());
+                    if cut {
+                        file.truncate(at);
+                    } else {
+                        file[at] = byte;
+                    }
+                    (file, None)
+                },
+            ),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(crate::prop_support::config())]
+
+        /// Total over any bytes: keeps one of the two files, or refuses with
+        /// a fixed message that echoes neither. Of two well-formed files, one
+        /// key keeps the later (exp, iat), the target on a tie; two keys are
+        /// never merged.
+        #[test]
+        fn reconcile_is_total_and_keeps_the_newer_credential((a, a_is) in file(), (b, b_is) in file()) {
+            let result = reconcile(&a, &b);
+            match (a_is, b_is, &result) {
+                (Some((key_a, age_a)), Some((key_b, age_b)), _) if key_a == key_b => {
+                    let newer = if age_a > age_b { &a } else { &b };
+                    prop_assert_eq!(result.as_ref().ok(), Some(newer));
+                }
+                (Some(_), Some(_), _) => prop_assert!(result.is_err()),
+                (_, _, Ok(kept)) => prop_assert!(kept == &a || kept == &b),
+                (_, _, Err(e)) => prop_assert_eq!(e.to_string(), "credential content differs"),
+            }
+            prop_assert_eq!(reconcile(&a, &a).unwrap(), a);
+        }
+    }
+}

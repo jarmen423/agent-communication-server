@@ -22,7 +22,11 @@ A lock covers:
 
 Two locks **conflict** when they share a scope and any of their paths
 overlap — equal, or one a directory prefix of the other (`src/` overlaps
-`src/main.rs` and `src`).
+`src/main.rs` and `src`). Paths are compared after normalization: trimmed,
+`\` read as `/`, empty and `.` segments dropped and `..` resolved, so
+`src/../src//main.rs` is `src/main.rs`; a path that climbs above the root
+(`../x`) is refused. A trailing `/` (or `.`/`..` segment) marks a directory.
+Case and Unicode normalization are not applied.
 
 ## Query-API ops
 

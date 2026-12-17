@@ -25,7 +25,7 @@ pub const MIN_TIMEOUT_SECS: u64 = 1;
 pub const MAX_TIMEOUT_SECS: u64 = 7 * 24 * 3600;
 /// `wave.metadata` key holding `{task_id: <session_start envelope id>}`, the
 /// id workers register a dispatched turn under (contract C2).
-pub(super) const DISPATCH_IDS_KEY: &str = "dispatch_ids";
+pub(crate) const DISPATCH_IDS_KEY: &str = "dispatch_ids";
 
 /// Clamp a wave timeout to [`MIN_TIMEOUT_SECS`] ..= [`MAX_TIMEOUT_SECS`].
 pub fn clamp_timeout_secs(secs: u64) -> u64 {

@@ -148,6 +148,18 @@ impl RouterCore {
             return None;
         }
         let tenant = self.tenant.as_deref();
+        // Only `hub.pub.<identity>.<channel>` and `hub.send.<channel>` are
+        // sends. Anything else, a malformed `hub.pub.` subject in particular
+        // (`hub.pub.a.`), is dropped instead of being routed as a legacy send
+        // with a self-asserted `meta.from`. Found by the routing property;
+        // the subscriptions don't deliver such subjects today.
+        let legacy_send = subject
+            .strip_prefix(subjects::SEND_PREFIX)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .is_some_and(|channel| !channel.is_empty());
+        if !legacy_send && bound_send_subject(subject).is_none() {
+            return None;
+        }
         let channel: &str = match bound_send_subject(subject) {
             Some((ident, channel)) if valid_identity(ident) => {
                 // The subject is the identity proof: overwrite the
@@ -174,6 +186,22 @@ impl RouterCore {
                 channel_from_send_subject(subject)
             }
         };
+        // The subject decides where a send goes, on legacy subjects too (as
+        // `route_subject` documents). The legacy path used to keep the
+        // self-asserted `meta.channel`, which `finish_send` routes by, so a
+        // payload picked its own destination: `inbox.<id>` without `meta.to`
+        // (a DM stored as a public broadcast, skipping DM handling), or a
+        // channel with whitespace that NATS refuses, which the durable
+        // router NAKed and redelivered forever.
+        if env.meta.channel != channel {
+            env.meta.channel = channel.to_string();
+        }
+        // The router's clock dates what it routes. History is ordered and
+        // paged by `meta.timestamp`, and a sender could write any value: a
+        // year-2099 date pinned its rows above everyone's history, and 1000
+        // rows sharing one timestamp stopped the scoped-read paging cursor,
+        // so a non-admin `history.query` returned nothing past them.
+        env.meta.timestamp = chrono::Utc::now();
 
         match env.meta.to.as_deref() {
             Some(to) if !valid_identity(to) => {
@@ -205,6 +233,19 @@ impl RouterCore {
         subject: &str,
         mut env: Envelope,
     ) -> Option<(String, Envelope, Vec<u8>)> {
+        let dest = route_channel(&env.meta.channel, &env);
+        // Only ever publish a literal subject of bounded length. A bound
+        // channel token can carry `*`, `>` or control bytes (NATS delivers
+        // `hub.pub.<id>.*` like any other publish), and an over-long or
+        // whitespace subject would cost hub-server its connection or, under
+        // `--durable`, retry forever. The durable router terminates a `None`.
+        if !subjects::is_literal_subject(&dest) {
+            warn!(%subject, id = %env.meta.id, dest_len = dest.len(), "destination is not a literal NATS subject, dropping");
+            if let Some(metrics) = &self.metrics {
+                metrics.record_invalid_subject_drop();
+            }
+            return None;
+        }
         let publish = self.encode_within_limit(subject, &mut env)?;
         if let Some(metrics) = &self.metrics {
             metrics.record(&env);
@@ -212,8 +253,6 @@ impl RouterCore {
         if !self.reserve_router_header {
             self.emit_ws(&env);
         }
-        let channel = &env.meta.channel;
-        let dest = route_channel(channel, &env);
         debug!(
             id = %env.meta.id,
             from = %env.meta.from,

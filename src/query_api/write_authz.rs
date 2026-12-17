@@ -104,7 +104,8 @@ impl ApiAuthz {
             "lock.acquire" => {
                 // A bound caller may only ever lock as itself; the service
                 // stamps the holder from the subject either way.
-                param("holder").is_none_or(|h| h == caller)
+                // `Option::is_none_or` needs Rust 1.82; the crate's MSRV is 1.74.
+                param("holder").map_or(true, |h| h == caller)
             }
             "lock.renew" | "lock.release" => match param("lock_id") {
                 Some(id) => storage

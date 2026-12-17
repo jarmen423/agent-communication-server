@@ -1,4 +1,6 @@
 //! Live refusal contract on a manifest-writer stack.
+mod support;
+
 use nats_hub_client::{ApiClient, Envelope, HubClient, MessageKind};
 use serde_json::json;
 use std::time::Duration;
@@ -236,30 +238,22 @@ async fn policies_replies_cli_and_waves() {
     )
     .await;
     let start = std::time::Instant::now();
-    let output = tokio::process::Command::new(
-        std::env::current_exe()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("hub-delegate"),
-    )
-    .args([
-        "--nats-url",
-        &url,
-        "--from",
-        &bob,
-        "--to",
-        &worker,
-        "--prompt",
-        "refuse",
-        "--timeout",
-        "10",
-    ])
-    .output()
-    .await
-    .unwrap();
+    let output = tokio::process::Command::new(support::client_bin("hub-delegate"))
+        .args([
+            "--nats-url",
+            &url,
+            "--from",
+            &bob,
+            "--to",
+            &worker,
+            "--prompt",
+            "refuse",
+            "--timeout",
+            "10",
+        ])
+        .output()
+        .await
+        .unwrap();
     assert_eq!(
         output.status.code(),
         Some(5),

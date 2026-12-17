@@ -37,12 +37,22 @@ def _blocking(locks: list[dict], paths: list[str]) -> list[dict]:
 
 def _normalize_path(raw: str) -> str | None:
     """Mirror of nats_hub_client::locks::normalize_path (what the lock
-    service stores): trim, drop leading ``./`` and ``/``."""
-    p = raw.strip()
-    while p.startswith("./"):
-        p = p[2:]
-    p = p.lstrip("/")
-    return p or None
+    service stores): read ``\\`` as ``/``, trim every segment, drop empty
+    and ``.`` segments, resolve ``..`` (``None`` above the root); a trailing
+    ``/``, ``.`` or ``..`` segment marks a directory prefix."""
+    segments: list[str] = []
+    is_dir = False
+    for segment in (s.strip() for s in raw.replace("\\", "/").split("/")):
+        is_dir = segment in ("", ".", "..")
+        if segment == "..":
+            if not segments:
+                return None
+            segments.pop()
+        elif segment not in ("", "."):
+            segments.append(segment)
+    if not segments:
+        return None
+    return "/".join(segments) + ("/" if is_dir else "")
 
 
 def _paths_overlap(a: str, b: str) -> bool:

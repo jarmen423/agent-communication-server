@@ -328,10 +328,13 @@ impl ApiAuthz {
                 resp
             }
             OpKind::EnvelopeGet => {
+                // A missing envelope (`null`) must look like an invisible
+                // one; `envelope_visible` reads `null` as a broadcast.
                 let visible = resp
                     .data
                     .as_ref()
                     .and_then(|d| d.get("envelope"))
+                    .filter(|e| !e.is_null())
                     .map(|e| Self::envelope_visible(scope, e))
                     .unwrap_or(false);
                 if visible {

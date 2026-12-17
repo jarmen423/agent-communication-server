@@ -6,6 +6,8 @@
 //! calls and both orchestrators would race). Needs `nats-server` (PATH or
 //! `.tools/bin/`) and a built `hub-server` binary; skips otherwise.
 
+#![allow(clippy::await_holding_lock)] // STACK_LOCK serializes whole live tests on purpose
+
 mod wave_support;
 
 use nats_hub::{ApiClient, HubClient, MessageKind, Storage, SurrealStorage};

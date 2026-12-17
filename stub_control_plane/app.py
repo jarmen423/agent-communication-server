@@ -124,6 +124,9 @@ def create_app(cfg: StubConfig, store: Store, issuer: TokenIssuer) -> Starlette:
                 return _error(401, "invalid_token", "grant revoked or unknown")
             tenant, name = claims.get(TENANT_CLAIM), claims.get(IDENTITY_CLAIM)
             ident = store.identity(str(tenant), str(name))
+            if ident is not None and (ident.kind != "connector"
+                                      or ident.client_id != claims.get("client_id")):
+                ident = None  # not this OAuth client's connector install
         keys = cfg.tenants.get(str(tenant))
         if ident is None or ident.revoked or keys is None:
             return _error(403, "access_denied", "identity revoked or unknown")

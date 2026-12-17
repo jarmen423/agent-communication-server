@@ -3,7 +3,6 @@ use super::*;
 
 // The batch bound itself: one call to `delete_batch_ordered` must
 // delete at most `batch` rows, even when more rows match.
-use super::*;
 use crate::protocol::{Envelope, MessageKind};
 use crate::storage::SurrealStorage;
 

@@ -29,7 +29,7 @@ async fn foreign_refusal_does_not_end_delegation_and_worker_refusal_exits_five()
     let b = HubClient::connect(&url, &bob).await.unwrap();
     let mut inbox = w.subscribe_inbox().await.unwrap();
     for worker_refusal in [false, true] {
-        let mut child = tokio::process::Command::new("target/debug/hub-delegate")
+        let mut child = tokio::process::Command::new(crate::support::client_bin("hub-delegate"))
             .args([
                 "--nats-url",
                 &url,
@@ -91,7 +91,7 @@ async fn foreign_refusal_does_not_end_delegation_and_worker_refusal_exits_five()
             String::from_utf8_lossy(&output.stderr)
         );
     }
-    let output = tokio::process::Command::new("target/debug/hub-session")
+    let output = tokio::process::Command::new(crate::support::client_bin("hub-session"))
         .env("NATS_HUB_IDENTITY", &bob)
         .args([
             "create",
@@ -199,7 +199,7 @@ async fn invalid_ids_do_not_crash_or_stall_routing() {
 
 #[tokio::test]
 async fn writer_requires_bound_identity_at_startup() {
-    let output = tokio::process::Command::new("target/debug/hub-server")
+    let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_hub-server"))
         .args(["--manifest-writer", "writer"])
         .output()
         .await

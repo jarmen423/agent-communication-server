@@ -139,6 +139,10 @@ sends altogether.
 
 `hub.register` and `hub.presence` aren't routed envelopes and aren't stamped.
 
+The router also sets `meta.timestamp` to its own clock on every routed
+envelope (bound and legacy): history is ordered and paged by it, so a
+sender-chosen value is not kept.
+
 The live publish, the WebSocket feed and the stored copy all carry the same
 `origin`.
 

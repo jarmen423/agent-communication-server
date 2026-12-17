@@ -102,3 +102,6 @@ libc = "0.2"
 [features]
 default = []
 tui = ["dep:ratatui", "dep:crossterm"]
+
+[dev-dependencies]
+proptest = { version = "1.12", default-features = false, features = ["std"] }

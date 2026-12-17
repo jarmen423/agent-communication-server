@@ -335,7 +335,8 @@ For each new agent:
 
 To **revoke**, delete their `users[]` entry and reload.
 
-Identity names must be single NATS tokens (`[A-Za-z0-9_-]+`) and may not be
+Identity names must be single NATS tokens of 1–128 characters
+(`[A-Za-z0-9_-]{1,128}`) and may not be
 `wave`, `session`, `agent`, `history`, `thread`, `envelope`, `stats`, or
 `ping` — those collide with API op namespaces — nor the reserved hub
 component names `hub-server`, `hub-orchestrator`, `visualizer`; `hub-admin`
