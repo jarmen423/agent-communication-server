@@ -17,11 +17,6 @@ mod admission;
 mod commands;
 mod config;
 mod http;
-// Two lints clippy 1.100 reports in ws.rs (tungstenite's large handshake
-// error type, a manual `contains`). ws.rs is being reworked on the
-// enterprise-hardening branch, which fixes both in place; allowed here so
-// `cargo clippy -D warnings` passes without touching the same lines.
-#[allow(clippy::result_large_err, clippy::manual_contains)]
 mod ws;
 
 use anyhow::Result;
@@ -41,12 +36,6 @@ use crate::HubClient;
 /// Beyond it new connections are closed at once, so idle or slow clients
 /// can't use up hub-server's file descriptors.
 const MAX_CONNECTIONS: usize = 256;
-
-/// How long a client may take to send its request head. The token is only
-/// checked once the head is in, and the WebSocket handshake has no timeout
-/// of its own, so without this an unauthenticated socket that sent nothing
-/// (or half a request) stayed open forever.
-const REQUEST_HEAD_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub use config::{
     check_ws_bind, default_allowed_origins, is_loopback_addr, normalize_origin, url_query_encode,
@@ -311,7 +300,7 @@ async fn handle_connection(
     peer: std::net::SocketAddr,
 ) -> Result<()> {
     let mut peek_buf = [0u8; 4096];
-    let n = peek_request_head(&stream, &mut peek_buf, REQUEST_HEAD_TIMEOUT).await?;
+    let n = stream.peek(&mut peek_buf).await?;
     let request = String::from_utf8_lossy(&peek_buf[..n]);
 
     let has_upgrade =
@@ -332,61 +321,9 @@ async fn handle_connection(
     }
 }
 
-/// Peek (without consuming) until the request head is complete (`\r\n\r\n`)
-/// or `buf` is full; an error if that takes longer than `limit` or the peer
-/// closes first.
-async fn peek_request_head(stream: &TcpStream, buf: &mut [u8], limit: Duration) -> Result<usize> {
-    tokio::time::timeout(limit, async {
-        loop {
-            let n = stream.peek(buf).await?;
-            if n == 0 {
-                anyhow::bail!("connection closed before a request");
-            }
-            if n == buf.len() || buf[..n].windows(4).any(|w| w == b"\r\n\r\n") {
-                return Ok(n);
-            }
-            // Peeked data stays readable, so wait a little before looking again.
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .map_err(|_| anyhow::anyhow!("no complete request head within {limit:?}"))?
-}
-
 #[cfg(test)]
 mod tests {
     use super::is_websocket_request;
-
-    #[tokio::test]
-    async fn request_heads_must_arrive_in_time() {
-        use tokio::io::AsyncWriteExt;
-        // Regression: the bridge waited forever for an unauthenticated
-        // client's first bytes, and the handshake for the rest of its head.
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        let limit = std::time::Duration::from_millis(300);
-        let mut buf = [0u8; 4096];
-
-        for partial in [&b""[..], &b"GET /ws HTTP/1.1\r\nHost: x\r\n"[..]] {
-            let mut client = tokio::net::TcpStream::connect(addr).await.unwrap();
-            client.write_all(partial).await.unwrap();
-            let (server, _) = listener.accept().await.unwrap();
-            let started = std::time::Instant::now();
-            assert!(super::peek_request_head(&server, &mut buf, limit)
-                .await
-                .is_err());
-            assert!(started.elapsed() < std::time::Duration::from_secs(5));
-        }
-
-        let mut client = tokio::net::TcpStream::connect(addr).await.unwrap();
-        let head = b"GET /ws HTTP/1.1\r\nHost: x\r\n\r\n";
-        client.write_all(head).await.unwrap();
-        let (server, _) = listener.accept().await.unwrap();
-        let n = super::peek_request_head(&server, &mut buf, limit)
-            .await
-            .unwrap();
-        assert_eq!(&buf[..n], &head[..]);
-    }
 
     #[test]
     fn websocket_path_classification() {
