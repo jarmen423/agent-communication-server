@@ -1,0 +1,13 @@
+# generated from ../brand/tokens.json by scripts/build-tokens.mjs
+# local check artefacts
+*.tsbuildinfo
+.checks/
+.next-export/
+.next/
+.vercel
+.wrangler/
+app/icon.svg
+app/tokens.css
+next-env.d.ts
+node_modules/
+out/

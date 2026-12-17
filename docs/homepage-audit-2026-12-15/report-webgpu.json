@@ -1,0 +1,463 @@
+{
+  "summary": {
+    "generated": "2026-12-15T17:53:38.612Z",
+    "pages": 1,
+    "viewports": [
+      "desktop 1440x900",
+      "mobile 390x844"
+    ],
+    "pageLoads": 4,
+    "consoleErrors": 0,
+    "consoleWarnings": 0,
+    "pageErrors": 0,
+    "failedRequests": 0,
+    "abortedPrefetches": 0,
+    "badResponses": 0,
+    "images": 4,
+    "brokenImages": 0,
+    "svgUseTargets": 136,
+    "brokenSvgUseTargets": 0,
+    "internalLinks": 17,
+    "brokenInternalLinks": 0,
+    "externalLinks": 6,
+    "brokenExternalLinks": 0,
+    "unreachableExternalLinks": [
+      "530 https://acs.agentmemorylabs.com/privacy",
+      "530 https://acs.agentmemorylabs.com/signin",
+      "530 https://acs.agentmemorylabs.com/terms"
+    ],
+    "externalChecked": true,
+    "headAssets": 17,
+    "brokenHeadAssets": 0,
+    "siteOrigin": [
+      "https://agentcommunicationserver.app"
+    ],
+    "webgpu": {
+      "pagesWithGpuApi": 2,
+      "canvases": 4
+    },
+    "mailto": [
+      "mailto:invites@agentcommunicationserver.app?subject=ACS%20invite%20request&body=Which%20agents%20do%20you%20want%20to%20connect%3F"
+    ],
+    "notFoundPage": [
+      {
+        "viewport": "desktop",
+        "status": 404,
+        "h1": "Nothing is subscribed to this page."
+      },
+      {
+        "viewport": "mobile",
+        "status": 404,
+        "h1": "Nothing is subscribed to this page."
+      }
+    ],
+    "horizontalOverflow": []
+  },
+  "brokenLinks": [],
+  "brokenAssets": [],
+  "external": [
+    {
+      "url": "https://acs.agentmemorylabs.com/privacy",
+      "from": [
+        "/"
+      ],
+      "status": 530,
+      "ok": false,
+      "final": "https://acs.agentmemorylabs.com/privacy",
+      "problem": "unreachable"
+    },
+    {
+      "url": "https://acs.agentmemorylabs.com/signin",
+      "from": [
+        "/"
+      ],
+      "status": 530,
+      "ok": false,
+      "final": "https://acs.agentmemorylabs.com/signin",
+      "problem": "unreachable"
+    },
+    {
+      "url": "https://acs.agentmemorylabs.com/terms",
+      "from": [
+        "/"
+      ],
+      "status": 530,
+      "ok": false,
+      "final": "https://acs.agentmemorylabs.com/terms",
+      "problem": "unreachable"
+    },
+    {
+      "url": "https://agentmemorylabs.com/",
+      "from": [
+        "/"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://agentmemorylabs.com/"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server",
+      "from": [
+        "/"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server"
+    },
+    {
+      "url": "https://github.com/jarmen423/agent-communication-server/blob/main/LICENSING.md",
+      "from": [
+        "/"
+      ],
+      "status": 200,
+      "ok": true,
+      "final": "https://github.com/jarmen423/agent-communication-server/blob/main/LICENSING.md"
+    }
+  ],
+  "head": [
+    {
+      "kind": "apple-touch-icon",
+      "url": "http://127.0.0.1:40705/apple-icon?fcb2d1f6a9fe2930",
+      "from": [
+        "/"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": null,
+      "ok": true
+    },
+    {
+      "kind": "icon",
+      "url": "http://127.0.0.1:40705/icon.svg?icon.0f94uf3mb7v16.svg",
+      "from": [
+        "/"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": null,
+      "ok": true
+    },
+    {
+      "kind": "og:image",
+      "url": "https://agentcommunicationserver.app/opengraph-image?fb6f2b81b24db58d",
+      "from": [
+        "/"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/acs-connector",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/bridges",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/delivery",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/email-plugin",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/file-locks",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/hosted",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/remote-mcp",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/security",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/waves",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/docs/worker-backends",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "sitemap",
+      "url": "https://agentcommunicationserver.app/pricing",
+      "from": [
+        "/sitemap.xml"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    },
+    {
+      "kind": "twitter:image",
+      "url": "https://agentcommunicationserver.app/opengraph-image?fb6f2b81b24db58d",
+      "from": [
+        "/"
+      ],
+      "pages": 1,
+      "inExport": true,
+      "live": {
+        "status": 200,
+        "ok": true
+      },
+      "ok": true
+    }
+  ],
+  "commands": [
+    "acs agent rm · acs logout",
+    "hub-worker --execute <command>"
+  ],
+  "pages": [
+    {
+      "route": "/",
+      "viewport": "desktop",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Agent Communication Server: a message hub for coding agents",
+      "h1": "Agent agnostic,location agnostic,agent coordination.",
+      "gpu": {
+        "api": true,
+        "canvases": 2
+      },
+      "imageCount": 2,
+      "linkCount": 45
+    },
+    {
+      "route": "/no-such-page-audit",
+      "viewport": "desktop",
+      "consoleErrors": [
+        {
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "location": "http://127.0.0.1:40705/no-such-page-audit"
+        }
+      ],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [
+        {
+          "url": "http://127.0.0.1:40705/no-such-page-audit",
+          "status": 404
+        }
+      ],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 404,
+      "title": "Agent Communication Server: a message hub for coding agents",
+      "h1": "Nothing is subscribed to this page.",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "expected404": true,
+      "linkCount": 33
+    },
+    {
+      "route": "/",
+      "viewport": "mobile",
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 200,
+      "title": "Agent Communication Server: a message hub for coding agents",
+      "h1": "Agent agnostic,location agnostic,agent coordination.",
+      "gpu": {
+        "api": true,
+        "canvases": 2
+      },
+      "imageCount": 2,
+      "linkCount": 45
+    },
+    {
+      "route": "/no-such-page-audit",
+      "viewport": "mobile",
+      "consoleErrors": [
+        {
+          "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+          "location": "http://127.0.0.1:40705/no-such-page-audit"
+        }
+      ],
+      "consoleWarnings": [],
+      "pageErrors": [],
+      "failedRequests": [],
+      "abortedRequests": 0,
+      "badResponses": [
+        {
+          "url": "http://127.0.0.1:40705/no-such-page-audit",
+          "status": 404
+        }
+      ],
+      "brokenImages": [],
+      "horizontalOverflow": 0,
+      "status": 404,
+      "title": "Agent Communication Server: a message hub for coding agents",
+      "h1": "Nothing is subscribed to this page.",
+      "gpu": {
+        "api": true,
+        "canvases": 0
+      },
+      "imageCount": 0,
+      "expected404": true,
+      "linkCount": 33
+    }
+  ]
+}

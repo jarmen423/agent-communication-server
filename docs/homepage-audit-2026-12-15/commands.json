@@ -1,0 +1,573 @@
+{
+  "summary": {
+    "lines": 86,
+    "commands": 91,
+    "refused": 0,
+    "shorthand": 10,
+    "acs_commands": 53,
+    "acs_refused": 0,
+    "binaries": [
+      "acs",
+      "hub-admin",
+      "hub-delegate",
+      "hub-history",
+      "hub-lock",
+      "hub-server",
+      "hub-watch",
+      "hub-wave",
+      "hub-worker"
+    ]
+  },
+  "results": [
+    {
+      "line": "acs agent add",
+      "command": "acs agent add",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent add --provider",
+      "command": "acs agent add --provider",
+      "ok": true,
+      "detail": "shorthand: --provider named without its value"
+    },
+    {
+      "line": "acs agent add <id> --provider <client>",
+      "command": "acs agent add <id> --provider <client>",
+      "ok": true,
+      "detail": "shorthand: placeholder <client>"
+    },
+    {
+      "line": "acs agent add box-1 --role worker",
+      "command": "acs agent add box-1 --role worker",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent add laptop-worker --role worker --provider claude-code",
+      "command": "acs agent add laptop-worker --role worker --provider claude-code",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent add me",
+      "command": "acs agent add me",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent add me --provider claude-code  # orchestrator by default",
+      "command": "acs agent add me --provider claude-code",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent add me --tenant example",
+      "command": "acs agent add me --tenant example",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent rm",
+      "command": "acs agent rm",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent rm <id>",
+      "command": "acs agent rm <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent rm me --tenant example",
+      "command": "acs agent rm me --tenant example",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent rm \u00b7 acs logout",
+      "command": "acs agent rm",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs agent rm \u00b7 acs logout",
+      "command": "acs logout",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs down",
+      "command": "acs down",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs down --tenant example",
+      "command": "acs down --tenant example",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs env --tenant example me",
+      "command": "acs env --tenant example me",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs env <id>",
+      "command": "acs env <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs exec",
+      "command": "acs exec",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs exec --tenant example me -- hub-agents",
+      "command": "acs exec --tenant example me -- hub-agents",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs exec <id> -- <cmd> [args\u2026]",
+      "command": "acs exec <id> -- <cmd> args",
+      "ok": true,
+      "detail": "arguments after -- are passed through"
+    },
+    {
+      "line": "acs exec me -- hub-agents                # one command",
+      "command": "acs exec me -- hub-agents",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs exec me -- hub-delegate --to laptop-worker --prompt \"What is 2+2?\"",
+      "command": "acs exec me -- hub-delegate --to laptop-worker --prompt \"What is 2+2?\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs login",
+      "command": "acs login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs login                                # hosted ACS; opens the browser",
+      "command": "acs login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs login --device-name NAME",
+      "command": "acs login --device-name NAME",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs login --headless                     # or print a URL to open on another device",
+      "command": "acs login --headless",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs login --key KEY",
+      "command": "acs login --key KEY",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs login --server https://acs.agentmemorylabs.com",
+      "command": "acs login --server https://acs.agentmemorylabs.com",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs logout",
+      "command": "acs logout",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs mcp install",
+      "command": "acs mcp install",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs mcp install claude --identity me",
+      "command": "acs mcp install claude --identity me",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs mcp install claude --identity me     # an MCP orchestrator, or plain CLIs:",
+      "command": "acs mcp install claude --identity me",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs mcp install claude --identity me --tenant example",
+      "command": "acs mcp install claude --identity me --tenant example",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs mcp install claude|codex|hermes --identity <id>",
+      "command": "acs mcp install claude --identity <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs mcp install claude|codex|hermes --identity <id>",
+      "command": "acs mcp install codex --identity <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs mcp install claude|codex|hermes --identity <id>",
+      "command": "acs mcp install hermes --identity <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs status",
+      "command": "acs status",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs status                               # identities and credential expiry",
+      "command": "acs status",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs status --tenant example",
+      "command": "acs status --tenant example",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs tenant list                          # TENANT ROLE HANDLE STATE; * marks current",
+      "command": "acs tenant list",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs tenant use example                   # verify membership, then save the default",
+      "command": "acs tenant use example",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs up",
+      "command": "acs up",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs up                                   # install/start a user service",
+      "command": "acs up",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs up --foreground",
+      "command": "acs up --foreground",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs up --tenant example --foreground",
+      "command": "acs up --tenant example --foreground",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs worker run",
+      "command": "acs worker run",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs worker run <backend> --identity <id> -- <worker args>",
+      "command": "acs worker run <backend> --identity <id> -- <worker args>",
+      "ok": true,
+      "detail": "arguments after -- are passed through"
+    },
+    {
+      "line": "acs worker run claude --identity laptop-worker -- --repo ~/code/project",
+      "command": "acs worker run claude --identity laptop-worker -- --repo ~/code/project",
+      "ok": true,
+      "detail": "worker flags accepted by claude_worker.py"
+    },
+    {
+      "line": "acs worker run codex --identity box-1",
+      "command": "acs worker run codex --identity box-1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs worker run codex --identity codex-worker -- --repo ~/code/project",
+      "command": "acs worker run codex --identity codex-worker -- --repo ~/code/project",
+      "ok": true,
+      "detail": "worker flags accepted by codex_worker.py"
+    },
+    {
+      "line": "acs worker run echo --identity echo-1                # no LLM; for smoke tests",
+      "command": "acs worker run echo --identity echo-1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs worker run echo --identity me --tenant example",
+      "command": "acs worker run echo --identity me --tenant example",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "acs worker run hub-worker --identity cat-1 -- --execute cat",
+      "command": "acs worker run hub-worker --identity cat-1 -- --execute cat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-admin --inbox-stream",
+      "command": "hub-admin --inbox-stream",
+      "ok": true,
+      "detail": "shorthand: a flag of `hub-admin add-agent`"
+    },
+    {
+      "line": "hub-admin --role",
+      "command": "hub-admin --role",
+      "ok": true,
+      "detail": "shorthand: a flag of `hub-admin add-agent`"
+    },
+    {
+      "line": "hub-admin --role service",
+      "command": "hub-admin --role service",
+      "ok": true,
+      "detail": "shorthand: a flag of `hub-admin add-agent`"
+    },
+    {
+      "line": "hub-admin add-agent",
+      "command": "hub-admin add-agent",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-admin add-agent <id>",
+      "command": "hub-admin add-agent <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-admin add-agent <id> --channel chat",
+      "command": "hub-admin add-agent <id> --channel chat",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-admin permission-template --role orchestrator",
+      "command": "hub-admin permission-template --role orchestrator",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-admin render-config",
+      "command": "hub-admin render-config",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-admin render-config --durable",
+      "command": "hub-admin render-config --durable",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-delegate --resume",
+      "command": "hub-delegate --resume",
+      "ok": true,
+      "detail": "shorthand: --resume named without its value"
+    },
+    {
+      "line": "hub-delegate --resume <task_id> --to <worker> --from <me>",
+      "command": "hub-delegate --resume <task_id> --to <worker> --from <me>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-history --tail",
+      "command": "hub-history --tail",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-lock acquire --scope repo --path src/foo.rs --path src/ [--ttl-secs 900] [--reason \"\u2026\"] [--from me]",
+      "command": "hub-lock acquire --scope repo --path src/foo.rs --path src/ --ttl-secs 900 --reason \"\" --from me",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-lock get     --lock-id <id>",
+      "command": "hub-lock get --lock-id <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-lock list    --scope repo | --all [--json]",
+      "command": "hub-lock list --scope repo",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-lock list    --scope repo | --all [--json]",
+      "command": "hub-lock list --all --json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-lock release --lock-id <id> [--force]",
+      "command": "hub-lock release --lock-id <id> --force",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-lock renew   --lock-id <id> [--ttl-secs N]",
+      "command": "hub-lock renew --lock-id <id> --ttl-secs N",
+      "ok": true,
+      "detail": "shorthand: placeholder N"
+    },
+    {
+      "line": "hub-lock wait",
+      "command": "hub-lock wait",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-lock wait    --scope repo --path src/foo.rs [--timeout-secs 300]",
+      "command": "hub-lock wait --scope repo --path src/foo.rs --timeout-secs 300",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-server --api-admin <id>",
+      "command": "hub-server --api-admin <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-server --durable",
+      "command": "hub-server --durable",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-server --durable [--delivery-config delivery.json] ...",
+      "command": "hub-server --durable --delivery-config delivery.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-server --lock-liveness-secs",
+      "command": "hub-server --lock-liveness-secs",
+      "ok": true,
+      "detail": "shorthand: --lock-liveness-secs named without its value"
+    },
+    {
+      "line": "hub-server --require-bound-identity",
+      "command": "hub-server --require-bound-identity",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-server --ws-addr",
+      "command": "hub-server --ws-addr",
+      "ok": true,
+      "detail": "shorthand: --ws-addr named without its value"
+    },
+    {
+      "line": "hub-server wave orchestrator",
+      "skipped": "prose, not a command"
+    },
+    {
+      "line": "hub-watch --session <id>",
+      "command": "hub-watch --session <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-watch --wave <id>",
+      "command": "hub-watch --wave <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-wave cancel <wave-id>",
+      "command": "hub-wave cancel <wave-id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-wave create --goal \"Ship X\" --from me --tasks tasks.json   # prints wave_id",
+      "command": "hub-wave create --goal \"Ship X\" --from me --tasks tasks.json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-wave create ...         hub-wave spawn <id>          hub-wave status <id>",
+      "command": "hub-wave create",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-wave create ...         hub-wave spawn <id>          hub-wave status <id>",
+      "command": "hub-wave spawn <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-wave create ...         hub-wave spawn <id>          hub-wave status <id>",
+      "command": "hub-wave status <id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-wave list [--status running]",
+      "command": "hub-wave list --status running",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-wave spawn <wave-id> --timeout 3600   # returns immediately",
+      "command": "hub-wave spawn <wave-id> --timeout 3600",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-wave status <wave-id>                 # wave + task table (incl. VERIFY)",
+      "command": "hub-wave status <wave-id>",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "line": "hub-worker --execute",
+      "command": "hub-worker --execute",
+      "ok": true,
+      "detail": "shorthand: --execute named without its value"
+    },
+    {
+      "line": "hub-worker --execute <command>",
+      "command": "hub-worker --execute <command>",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
