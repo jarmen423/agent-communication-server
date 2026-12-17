@@ -172,7 +172,9 @@ async fn foreign_sender_cannot_complete_task() {
         eprintln!("skipping: nats-server/hub-server binary not found");
         return;
     };
-    let mut hub = stack.start_hub();
+    let audit_log = stack.tmp_path().join("audit.jsonl");
+    let mut hub =
+        stack.start_hub_with(LIVENESS_SECS, &["--audit-log", audit_log.to_str().unwrap()]);
     stack.wait_hub().await;
 
     let api = ApiClient::connect(&stack.nats_url).await.unwrap();
@@ -205,6 +207,17 @@ async fn foreign_sender_cannot_complete_task() {
         "foreign completion must be ignored"
     );
     assert_eq!(snap["wave"]["status"], "running");
+    // The attempt is on the audit log, naming the impostor and the worker.
+    let refused: Vec<serde_json::Value> = std::fs::read_to_string(&audit_log)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .filter(|line: &serde_json::Value| line["reason"] == "foreign_sender")
+        .collect();
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0]["event"], "acl_denied");
+    assert_eq!(refused[0]["identity"], "mallory");
+    assert_eq!(refused[0]["target"], "w1");
 
     // The real worker's completion lands.
     let w1 = HubClient::connect(&stack.nats_url, "w1").await.unwrap();

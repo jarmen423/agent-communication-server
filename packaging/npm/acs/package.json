@@ -1,0 +1,20 @@
+{
+  "name": "@agentmemorylabs/acs",
+  "version": "0.0.0",
+  "description": "ACS device connector: sign in, add identities and connect coding agents to an ACS hub",
+  "keywords": ["acs", "nats-hub", "agents", "mcp", "cli"],
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/jarmen423/agent-communication-server#readme",
+  "bugs": "https://github.com/jarmen423/agent-communication-server/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jarmen423/agent-communication-server.git",
+    "directory": "packaging/npm"
+  },
+  "bin": {},
+  "files": ["bin/", "lib/", "README.md", "LICENSE", "NOTICE"],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {}
+}

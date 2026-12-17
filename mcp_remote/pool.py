@@ -10,7 +10,14 @@ plane, which returns a user JWT signed for that identity.
 
 Everything here is a cache. Losing it (restart, another replica) costs one
 credential request and one connect; no answer depends on it. Idle
-connections are drained after ``idle_secs``.
+connections are drained after ``idle_secs``. No connection ever uses a
+credential from the process environment (``NATS_*``): each one is the
+identity of the token that asked for it.
+
+With an ``audit`` log the pool records each identity's first connection
+(``agent_joined``), its removal (``agent_left``), a control-plane refusal of
+its credentials and any NATS permission violation on its connection
+(``acl_denied``). See docs/AUDIT_LOG.md.
 """
 
 from __future__ import annotations
@@ -21,6 +28,7 @@ import logging
 import os
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
 import httpx
 import nkeys
@@ -59,14 +67,23 @@ def _new_user_key() -> tuple[bytes, str]:
 
 class NatsPool:
     def __init__(self, *, nats_url: str, cp_url: str, service_key: str,
-                 idle_secs: float = 600.0, max_conns: int = 500) -> None:
+                 idle_secs: float = 600.0, max_conns: int = 500,
+                 audit: Any = None) -> None:
         self.nats_url = nats_url
         self.cp_url = cp_url.rstrip("/")
         self._service_key = service_key
         self.idle_secs = idle_secs
         self.max_conns = max_conns
+        self._audit = audit
         self._entries: dict[tuple[str, str], _Entry] = {}
         self._sweeper: asyncio.Task | None = None
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def _emit(self, event: str, reason: str, key: tuple[str, str], **fields: Any) -> None:
+        if self._audit is not None:
+            self._audit.emit(event, reason, tenant=key[0], identity=key[1], **fields)
 
     async def get(self, tenant: str, identity: str, access_token: str) -> NATSClient:
         key = (tenant, identity)
@@ -81,15 +98,18 @@ class NatsPool:
             if nc is not None and not nc.is_closed and fresh:
                 return nc
             if not fresh:
-                await self._fetch_jwt(entry, access_token)
+                await self._fetch_jwt(key, entry, access_token)
             if nc is not None and not nc.is_closed:
                 asyncio.ensure_future(_drain_later(nc))
-            entry.nc = await self._connect(identity, entry)
+            entry.nc = await self._connect(key, entry)
+            if nc is None:  # this identity's first connection in this process
+                self._emit("agent_joined", "connected", key)
         await self._evict_over_cap()
         self._ensure_sweeper()
         return entry.nc
 
-    async def _fetch_jwt(self, entry: _Entry, access_token: str) -> None:
+    async def _fetch_jwt(self, key: tuple[str, str], entry: _Entry,
+                         access_token: str) -> None:
         try:
             async with httpx.AsyncClient(timeout=10.0) as http:
                 resp = await http.post(
@@ -104,12 +124,24 @@ class NatsPool:
                 why = resp.json().get("error_description", "")
             except ValueError:
                 why = ""
+            if resp.status_code in (401, 403):  # the grant or the identity is gone
+                self._emit("acl_denied", "credentials_refused", key,
+                           status=resp.status_code, detail=str(why) or None)
             raise CredentialError(f"control plane refused NATS credentials "
                                   f"({resp.status_code}) {why}".strip())
         body = resp.json()
         entry.jwt, entry.jwt_exp = body["jwt"], float(body["expires_at"])
 
-    async def _connect(self, identity: str, entry: _Entry) -> NATSClient:
+    async def _connect(self, key: tuple[str, str], entry: _Entry) -> NATSClient:
+        identity = key[1]
+
+        async def error_cb(e: Exception) -> None:
+            # nats-server refused a publish or subscribe of this identity.
+            if "permissions violation" in str(e).lower():
+                self._emit("acl_denied", "nats_permission", key, detail=str(e))
+            else:
+                log.warning("NATS error for %s: %s", identity, type(e).__name__)
+
         def jwt_cb() -> bytes:
             return entry.jwt.encode()
 
@@ -120,9 +152,13 @@ class NatsPool:
             finally:
                 kp.wipe()
 
+        # env_auth=False: only this identity's JWT and nkey. A credential in
+        # the process environment (NATS_CREDENTIALS_FILE, NATS_TOKEN, …, e.g.
+        # when run under `acs exec`) would otherwise be sent instead, and
+        # every remote user would act as that one identity.
         nc = await nats_connect.connect_nats(
             self.nats_url, identity=identity, name=f"mcp-remote:{identity}",
-            user_jwt_cb=jwt_cb, signature_cb=sig_cb,
+            env_auth=False, user_jwt_cb=jwt_cb, signature_cb=sig_cb, error_cb=error_cb,
             connect_timeout=5.0, max_reconnect_attempts=2, reconnect_time_wait=0.5)
         # Fail fast on the first connect (above), then ride out NATS restarts.
         nc.options["max_reconnect_attempts"] = -1
@@ -137,6 +173,7 @@ class NatsPool:
         for key, entry in by_age[: len(self._entries) - self.max_conns]:
             self._entries.pop(key, None)
             if entry.nc is not None:
+                self._emit("agent_left", "evicted", key)
                 asyncio.ensure_future(_drain_later(entry.nc))
 
     def _ensure_sweeper(self) -> None:
@@ -151,14 +188,16 @@ class NatsPool:
                 if entry.last_used < cutoff and not entry.lock.locked():
                     self._entries.pop(key, None)
                     if entry.nc is not None:
+                        self._emit("agent_left", "idle", key)
                         await _drain(entry.nc)
 
     async def close(self) -> None:
         if self._sweeper is not None:
             self._sweeper.cancel()
-        entries, self._entries = list(self._entries.values()), {}
-        for entry in entries:
+        entries, self._entries = list(self._entries.items()), {}
+        for key, entry in entries:
             if entry.nc is not None:
+                self._emit("agent_left", "shutdown", key)
                 await _drain(entry.nc)
 
 

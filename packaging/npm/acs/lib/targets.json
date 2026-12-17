@@ -1,0 +1,36 @@
+[
+  {
+    "rust": "x86_64-unknown-linux-gnu",
+    "node": "linux-x64",
+    "package": "@agentmemorylabs/acs-linux-x64",
+    "os": "linux",
+    "cpu": "x64",
+    "libc": "glibc",
+    "archive": "tar.gz"
+  },
+  {
+    "rust": "aarch64-unknown-linux-gnu",
+    "node": "linux-arm64",
+    "package": "@agentmemorylabs/acs-linux-arm64",
+    "os": "linux",
+    "cpu": "arm64",
+    "libc": "glibc",
+    "archive": "tar.gz"
+  },
+  {
+    "rust": "aarch64-apple-darwin",
+    "node": "darwin-arm64",
+    "package": "@agentmemorylabs/acs-darwin-arm64",
+    "os": "darwin",
+    "cpu": "arm64",
+    "archive": "tar.gz"
+  },
+  {
+    "rust": "x86_64-pc-windows-msvc",
+    "node": "win32-x64",
+    "package": "@agentmemorylabs/acs-win32-x64",
+    "os": "win32",
+    "cpu": "x64",
+    "archive": "zip"
+  }
+]

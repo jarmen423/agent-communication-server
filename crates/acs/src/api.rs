@@ -212,15 +212,7 @@ pub async fn login(
     }
     let name = match device_name {
         Some(name) => name,
-        None => match std::fs::read_to_string("/proc/sys/kernel/hostname") {
-            Ok(name) => name,
-            Err(_) => tokio::process::Command::new("/bin/hostname")
-                .output()
-                .await
-                .ok()
-                .and_then(|o| String::from_utf8(o.stdout).ok())
-                .unwrap_or_default(),
-        },
+        None => crate::platform::hostname().await,
     };
     let name = name
         .trim()
@@ -315,6 +307,7 @@ pub async fn login(
         agents: BTreeMap::new(),
     };
     crate::tenants::validate(&state.tenant)?;
+    crate::exec::check_nats_url(&state.nats_url)?;
     accept(root, &mut state, &value)?;
     let d = crate::tenants::device(root)?;
     let ts = d["tenants"].as_array().context("missing tenants")?;

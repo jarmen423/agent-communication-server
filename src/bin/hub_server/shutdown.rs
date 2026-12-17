@@ -87,6 +87,7 @@ pub(super) async fn serve(args: Args) -> Result<()> {
         _ = tokio::time::sleep(timeout) => force(&metrics, started, "timeout"),
         result = &mut server => match result {
             Ok(()) => {
+                flush_audit();
                 tracing::info!(target: "nats_hub::shutdown",duration_ms = started.elapsed().as_millis(), "shutdown complete");
                 Ok(())
             }
@@ -144,6 +145,13 @@ fn force(metrics: &MetricsCollector, started: Instant, reason: &str) -> ! {
         duration_ms = started.elapsed().as_millis(),
         "shutdown forced"
     );
+    flush_audit();
     // A hung DB operation or a second signal must not block runtime teardown.
     std::process::exit(1)
+}
+
+/// Give the audit log's writer thread a moment to write what is queued. It
+/// runs on its own OS thread, so this works even when the runtime is stuck.
+fn flush_audit() {
+    nats_hub::audit::global().flush(Duration::from_millis(500));
 }

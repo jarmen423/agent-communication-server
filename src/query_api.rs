@@ -164,6 +164,7 @@ pub async fn handle_request_authorized(
                     .write_allowed(storage.as_ref(), identity, op, &req.params)
                     .await
                 {
+                    authz::denied(crate::audit::Reason::ApiWriteForbidden, &caller, op);
                     return ApiResponse::err(format!(
                         "forbidden: '{op}' — non-admin callers may only modify waves/sessions \
                          they own (admins: --api-admin)"
@@ -171,6 +172,7 @@ pub async fn handle_request_authorized(
                 }
             }
             Scope::Anonymous => {
+                authz::denied(crate::audit::Reason::ApiAnonymousWrite, &caller, op);
                 return ApiResponse::err(format!(
                     "forbidden: '{op}' — legacy hub.api.<op> callers own nothing on a hub \
                      with --api-admin; call hub.api.<identity>.{op} instead"

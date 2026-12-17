@@ -36,6 +36,8 @@
 mod exec;
 #[path = "hub_worker/inbox.rs"]
 mod inbox;
+#[path = "hub_worker/tree.rs"]
+mod tree;
 
 use anyhow::Result;
 use clap::Parser;

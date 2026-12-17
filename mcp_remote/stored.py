@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, Callable
 
 import nats.errors
 
@@ -130,9 +130,10 @@ class TaskView:
 
 
 async def read_inbox(nc: Any, identity: str, *, limit: int, wait_secs: float,
-                     max_chars: int) -> dict:
+                     max_chars: int, on_drop: Callable[[], None] | None = None) -> dict:
     """Pull up to ``limit`` DMs from the durable inbox and ack them. A DM
-    that doesn't fit in ``max_chars`` is naked, so the next read gets it."""
+    that doesn't fit in ``max_chars`` is naked, so the next read gets it.
+    ``on_drop`` is called for each undecodable DM that is acked unseen."""
     target = await hub_delivery._find_consumer(nc, identity)
     if target is None:
         raise NotDurable("read_inbox")
@@ -152,6 +153,8 @@ async def read_inbox(nc: Any, identity: str, *, limit: int, wait_secs: float,
                 env = json.loads(msg.data.decode())
             except (UnicodeDecodeError, ValueError):
                 await msg.ack()  # never deliverable; don't loop on it
+                if on_drop is not None:
+                    on_drop()
                 continue
             item = summarize_env({"seq": meta.sequence.stream, "env": env})
             size = len(json.dumps(item, ensure_ascii=False, default=str))

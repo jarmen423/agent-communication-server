@@ -58,11 +58,21 @@ jobs:
       - name: Build
         run: make build
 
+      - name: clippy
+        run: |
+          source scripts/dev/lib.sh
+          cargo clippy --workspace --all-targets --features tui -- -D warnings
+
       - name: Rust tests (isolated nats-server + hub-server)
         run: make test-rust
 
       - name: Python tests (isolated nats-server + hub-server)
         run: make test-py
+
+      # A restrictive umask is common on shared and hardened hosts. Nothing
+      # may depend on files being created group- or world-readable.
+      - name: Python tests and the acs crate under umask 077
+        run: make test-umask
 
       - uses: actions/setup-node@v4
         with:
@@ -102,6 +112,51 @@ jobs:
 
       - name: ACS connector e2e (device login, stdio MCP, real credential expiry)
         run: scripts/dev/operator_stack.sh .venv/bin/python -m pytest -q -s tests/python/test_acs_e2e.py
+
+  # The Apache-2.0 client side (acs and nats-hub-client: every CLI but
+  # hub-server and hub-admin) on the other platforms it is released for.
+  # Built, linted and tested natively; no NATS server, so live tests skip.
+  client-platforms:
+    name: client (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: clippy
+        run: cargo clippy --locked -p acs -p nats-hub-client --all-targets --features nats-hub-client/tui -- -D warnings
+
+      - name: Build every client binary
+        run: cargo build --locked -p acs -p nats-hub-client --bins --features nats-hub-client/tui
+
+      - name: Tests
+        run: cargo test --locked -p acs -p nats-hub-client --features nats-hub-client/tui
+
+      - name: Smoke-run every binary (--help)
+        shell: bash
+        run: |
+          set -euo pipefail
+          n=0
+          for b in target/debug/acs* target/debug/hub-*; do
+            base="$(basename "$b")"
+            [[ -f "$b" && -x "$b" && ( "$base" != *.* || "$base" == *.exe ) ]] || continue
+            "$b" --help >/dev/null
+            n=$((n + 1))
+          done
+          echo "ran --help on $n binaries"
+          (( n == 16 ))
 
   # The embeddable transport-only build (no SurrealDB/RocksDB). Fast: no C++.
   no-storage:

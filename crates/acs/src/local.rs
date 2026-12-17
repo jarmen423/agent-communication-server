@@ -79,9 +79,7 @@ pub fn expiry(at: u64) -> String {
 }
 
 pub fn home() -> Result<PathBuf> {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .context("HOME is unset")
+    crate::platform::home()
 }
 
 pub fn root() -> Result<PathBuf> {
@@ -90,12 +88,8 @@ pub fn root() -> Result<PathBuf> {
         None => home()?.join(".config/acs"),
     };
     fs::create_dir_all(&root)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&root, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(root.canonicalize()?)
+    crate::platform::make_private(&root)?;
+    Ok(crate::platform::canonical(&root)?)
 }
 
 pub fn private_dir(path: &Path) -> Result<()> {
@@ -144,7 +138,7 @@ fn replace(path: &Path, bytes: &[u8], private: bool) -> Result<()> {
         file.write_all(bytes)?;
         file.sync_all()?;
         fs::rename(&temp, path)?;
-        File::open(parent)?.sync_all()?;
+        crate::platform::sync_dir(parent)?;
         Ok(())
     })();
     if result.is_err() {
@@ -322,6 +316,40 @@ pub fn seed(root: &Path, id: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atomic_writes_create_replace_and_leave_no_temp_file() {
+        let dir = tempfile::tempdir().unwrap();
+        // A new file in directories that don't exist yet, then a replacement.
+        let path = dir.path().join("a").join("b").join("config.json");
+        atomic(&path, b"first").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        atomic(&path, b"second, longer").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second, longer");
+        let secret = dir.path().join("private").join("refresh.token");
+        atomic_private(&secret, b"token").unwrap();
+        atomic_private(&secret, b"rotated").unwrap();
+        assert_eq!(fs::read(&secret).unwrap(), b"rotated");
+        for parent in [path.parent().unwrap(), secret.parent().unwrap()] {
+            let names: Vec<_> = fs::read_dir(parent)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            assert_eq!(names.len(), 1, "temp file left behind: {names:?}");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            // Private files and their directory, whatever the umask.
+            assert_eq!(mode(&secret), 0o600);
+            assert_eq!(mode(secret.parent().unwrap()), 0o700);
+            // A replaced file keeps the mode its owner gave it.
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+            atomic(&path, b"third").unwrap();
+            assert_eq!(mode(&path), 0o640);
+        }
+    }
 
     #[test]
     fn logout_clears_interrupted_migration_secrets() {

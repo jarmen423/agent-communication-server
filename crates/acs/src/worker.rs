@@ -20,13 +20,13 @@ pub const BACKENDS: &[&str] = &[
     "agy",
 ];
 
-/// `dir/.venv/bin/python` when that venv exists, else `python3`.
+/// The interpreter of `dir/.venv` when that venv exists, else the system one.
 fn dir_python(dir: &Path) -> PathBuf {
-    let py = dir.join(".venv/bin/python");
+    let py = crate::platform::venv_python(&dir.join(".venv"));
     if py.is_file() {
         py
     } else {
-        "python3".into()
+        crate::platform::SYSTEM_PYTHON.into()
     }
 }
 
@@ -67,7 +67,7 @@ pub async fn run(root: &Path, backend: &str, identity: &str, args: &[String]) ->
         }
     }
     let mut cmd = if backend == "hub-worker" {
-        let path = std::env::current_exe()?.with_file_name("hub-worker");
+        let path = std::env::current_exe()?.with_file_name(crate::platform::exe_name("hub-worker"));
         tokio::process::Command::new(if path.is_file() {
             path
         } else {

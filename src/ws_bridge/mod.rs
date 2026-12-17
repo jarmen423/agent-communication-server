@@ -6,11 +6,14 @@
 //! which are published onto the NATS bus via HubClient.
 //!
 //! The bridge is a privileged endpoint: it reads all bus traffic and can
-//! publish commands that spawn workers. Hardening lives in three places —
+//! publish commands that spawn workers. Hardening lives in four places —
 //! an Origin allowlist and an optional `?token=` secret enforced during the
-//! WS upgrade (see `ws.rs`), and canonicalization + traversal checks on the
-//! static file server (see `http.rs`).
+//! WS upgrade (see `ws.rs`), canonicalization + traversal checks on the
+//! static file server (see `http.rs`), and one deadline, a strict request
+//! head and a cap on every connection that has not been answered yet (see
+//! `admission.rs`).
 
+mod admission;
 mod commands;
 mod config;
 mod http;
@@ -31,6 +34,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
+use crate::audit::{self, Fields, Reason};
 use crate::HubClient;
 
 /// Most bridge connections served at once (browser tabs, static requests).
@@ -48,6 +52,8 @@ pub use config::{
     check_ws_bind, default_allowed_origins, is_loopback_addr, normalize_origin, url_query_encode,
 };
 pub use http::resolve_static_path;
+
+pub use admission::WsBridgeLimits;
 
 /// Shared broadcast channel for envelope events (router → browsers).
 pub type EventTx = tokio::sync::broadcast::Sender<String>;
@@ -92,6 +98,8 @@ struct BridgeState {
     allowed_origins: Vec<String>,
     token: Option<String>,
     identity: String,
+    /// The connections that have not been answered yet, and their limits.
+    admission: Arc<admission::Admission>,
 }
 
 /// Start the WebSocket bridge server on the given address.
@@ -111,7 +119,14 @@ pub async fn start_ws_bridge_until(
 ) -> Result<()> {
     let listener = TcpListener::bind(addr).await?;
     info!("WS bridge listening on http://{addr}");
-    serve_ws_bridge_until(listener, event_tx, config, shutdown).await
+    serve_ws_bridge_until(
+        listener,
+        event_tx,
+        config,
+        WsBridgeLimits::default(),
+        shutdown,
+    )
+    .await
 }
 
 /// Serve the WS bridge on an already-bound listener.
@@ -123,13 +138,25 @@ pub async fn serve_ws_bridge(
     event_tx: EventTx,
     config: WsBridgeConfig,
 ) -> Result<()> {
-    serve_ws_bridge_until(listener, event_tx, config, CancellationToken::new()).await
+    serve_ws_bridge_with_limits(listener, event_tx, config, WsBridgeLimits::default()).await
+}
+
+/// [`serve_ws_bridge`] with other limits on unanswered connections than the
+/// defaults hub-server runs with (tests use short deadlines).
+pub async fn serve_ws_bridge_with_limits(
+    listener: TcpListener,
+    event_tx: EventTx,
+    config: WsBridgeConfig,
+    limits: WsBridgeLimits,
+) -> Result<()> {
+    serve_ws_bridge_until(listener, event_tx, config, limits, CancellationToken::new()).await
 }
 
 async fn serve_ws_bridge_until(
     listener: TcpListener,
     event_tx: EventTx,
     config: WsBridgeConfig,
+    limits: WsBridgeLimits,
     shutdown: CancellationToken,
 ) -> Result<()> {
     crate::protocol::require_valid_identity(&config.identity)?;
@@ -158,6 +185,7 @@ async fn serve_ws_bridge_until(
             .collect(),
         token: config.token,
         identity: config.identity,
+        admission: admission::Admission::new(limits),
     });
 
     let mut tasks = JoinSet::new();
@@ -195,9 +223,9 @@ async fn serve_ws_bridge_until(
             biased;
             _ = shutdown.cancelled() => break,
             _ = tasks.join_next(), if !tasks.is_empty() => continue,
-            accepted = listener.accept() => accepted,
+            accepted = admission::accept(&listener, &state.admission) => accepted,
         };
-        let (stream, peer_addr) = match accepted {
+        let (conn, peer_addr) = match accepted {
             Ok(s) => s,
             Err(e) => {
                 warn!("WS accept error: {e}");
@@ -213,7 +241,7 @@ async fn serve_ws_bridge_until(
 
         let st = state.clone();
         tasks.spawn(async move {
-            if let Err(e) = handle_connection(stream, st, peer_addr).await {
+            if let Err(e) = admit_connection(conn, st, peer_addr).await {
                 debug!("WS connection from {peer_addr} ended: {e}");
             }
             drop(slot);
@@ -242,7 +270,42 @@ fn is_websocket_request(path: &str, has_upgrade_header: bool) -> bool {
     has_upgrade_header && !last_segment.contains('.')
 }
 
+/// Serve one accepted connection under its ticket (see `admission.rs`).
+///
+/// The request head is waited for first, without reading it: complete,
+/// well-formed and within the size limit before the handshake deadline, or
+/// the connection is closed. Only then is the request routed, so nothing
+/// after this point waits for the client's head again. A connection the
+/// bridge gives up on is audited as `ws_handshake`.
+async fn admit_connection(
+    conn: admission::Accepted,
+    state: Arc<BridgeState>,
+    peer: std::net::SocketAddr,
+) -> Result<()> {
+    let served = async {
+        let (stream, ticket) = conn.request_head().await?;
+        handle_connection(ticket, stream, state, peer).await
+    }
+    .await;
+    if let Err(e) = &served {
+        if let Some(refusal) = e.downcast_ref::<admission::Refusal>() {
+            audit::emit(
+                Reason::WsHandshake,
+                Fields {
+                    client_ip: Some(&peer.ip().to_string()),
+                    detail: Some(refusal.as_str()),
+                    ..Default::default()
+                },
+            );
+        }
+    }
+    served
+}
+
+/// Route a connection whose request head is waiting, complete, in the
+/// socket: the peek below returns at once.
 async fn handle_connection(
+    ticket: admission::Ticket,
     stream: TcpStream,
     state: Arc<BridgeState>,
     peer: std::net::SocketAddr,
@@ -261,9 +324,11 @@ async fn handle_connection(
         .unwrap_or("/");
 
     if is_websocket_request(path, has_upgrade) {
-        ws::handle_websocket(stream, state, peer).await
+        ws::handle_websocket(stream, state, peer, ticket).await
     } else {
-        http::handle_http(stream, path, &state).await
+        ticket
+            .response(http::handle_http(stream, path, &state))
+            .await?
     }
 }
 

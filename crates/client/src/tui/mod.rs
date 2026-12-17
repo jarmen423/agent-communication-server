@@ -155,6 +155,8 @@ pub async fn run(opts: TuiOptions) -> Result<()> {
         loop {
             // Poll with timeout so we don't block forever (allows Tick)
             if crossterm::event::poll(Duration::from_millis(250)).unwrap_or(false) {
+                // The Key arm can't be a guard (it moves `key`); keep the two alike.
+                #[allow(clippy::collapsible_match)]
                 match crossterm::event::read() {
                     Ok(CtEvent::Key(key)) => {
                         if key_tx.send(AppEvent::Key(key)).is_err() {

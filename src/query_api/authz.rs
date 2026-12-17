@@ -54,6 +54,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::audit::{self, Fields, Reason};
 use crate::protocol::valid_identity;
 use crate::storage::Storage;
 use crate::ApiResponse;
@@ -167,6 +168,13 @@ impl ApiAuthz {
         let first = rest.split('.').next().unwrap_or_default();
         let legacy = || {
             if self.require_bound {
+                audit::emit(
+                    Reason::LegacyApiSubject,
+                    Fields {
+                        subject: Some(subject),
+                        ..Default::default()
+                    },
+                );
                 Err(ApiResponse::err(format!(
                     "legacy hub.api.<op> rejected: this hub requires bound identity \
                      subjects — call hub.api.<identity>.{rest} instead"
@@ -187,6 +195,13 @@ impl ApiAuthz {
         }
         // Bound: `hub.api.<identity>.<op>`.
         if !valid_identity(first) {
+            audit::emit(
+                Reason::InvalidApiIdentity,
+                Fields {
+                    subject: Some(subject),
+                    ..Default::default()
+                },
+            );
             return Err(ApiResponse::err(format!(
                 "invalid identity '{first}' in api subject"
             )));
@@ -320,6 +335,7 @@ impl ApiAuthz {
             OpKind::ThreadPending => {
                 let target = params.get("identity").and_then(Value::as_str);
                 if identity.is_none() || target != identity {
+                    denied(Reason::ApiNotVisible, caller, op);
                     return ApiResponse::err(
                         "forbidden: thread.pending only returns the caller's own pending \
                          messages (admins may query any identity)",
@@ -340,6 +356,7 @@ impl ApiAuthz {
                 if visible {
                     resp
                 } else {
+                    denied(Reason::ApiNotVisible, caller, op);
                     ApiResponse::err("envelope not found")
                 }
             }
@@ -353,6 +370,7 @@ impl ApiAuthz {
                 if visible {
                     resp
                 } else {
+                    denied(Reason::ApiNotVisible, caller, op);
                     ApiResponse::err("wave not found")
                 }
             }
@@ -366,6 +384,7 @@ impl ApiAuthz {
                 if visible {
                     resp
                 } else {
+                    denied(Reason::ApiNotVisible, caller, op);
                     ApiResponse::err("session not found")
                 }
             }
@@ -414,6 +433,22 @@ impl ApiAuthz {
             }
         }
     }
+}
+
+/// Audit a query-API request the hub refused for who the caller is.
+pub(crate) fn denied(reason: Reason, caller: &Caller, op: &str) {
+    let identity = match caller {
+        Caller::Bound(id) => Some(id.as_str()),
+        Caller::Legacy => None,
+    };
+    audit::emit(
+        reason,
+        Fields {
+            identity,
+            op: Some(op),
+            ..Default::default()
+        },
+    );
 }
 
 enum OpKind {

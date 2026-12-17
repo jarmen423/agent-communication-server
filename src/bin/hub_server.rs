@@ -45,6 +45,16 @@ async fn run_server(
     metrics: Arc<MetricsCollector>,
 ) -> Result<()> {
     let tenant = args.tenant_label()?;
+    // The audit log first: everything below can refuse or drop something.
+    let audit_dest = args.audit_destination()?;
+    let audit = nats_hub::audit::global();
+    audit
+        .install(&audit_dest)
+        .with_context(|| format!("cannot open the audit log {audit_dest:?}"))?;
+    if let Some(tenant) = &tenant {
+        audit.set_tenant(tenant);
+    }
+    let agent_liveness = args.agent_liveness()?;
     let writers = args.manifest_writers()?;
     if !writers.is_empty() && !args.require_bound_identity {
         anyhow::bail!("--manifest-writer requires --require-bound-identity");
@@ -140,10 +150,14 @@ async fn run_server(
     // The hub owns its backup directory: create it, so a fresh data volume
     // (a hosted tenant's container) can take backups without a setup step.
     if let Some(dir) = &args.backup_dir {
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder
             .create(dir)
             .with_context(|| format!("cannot create --backup-dir {}", dir.display()))?;
     }
@@ -166,7 +180,8 @@ async fn run_server(
         .with_ws_events(ws_tx)
         .with_require_bound_identity(args.require_bound_identity)
         .with_manifest(manifest.clone())
-        .with_tenant(tenant.clone());
+        .with_tenant(tenant.clone())
+        .with_agent_liveness(agent_liveness);
     if args.durable {
         let path = args.delivery_config.clone().or_else(|| {
             std::env::var_os("NATS_HUB_DELIVERY_CONFIG")

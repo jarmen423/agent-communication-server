@@ -9,13 +9,19 @@
 #       plus README.md and the license files (LICENSE, NOTICE, LICENSING.md,
 #       LICENSES/) into
 #       <out-dir>/nats-hub-<version>-<target>.tar.gz
+#       A Windows <target> (`*-windows-*`) takes the `.exe` files and writes
+#       <out-dir>/nats-hub-<version>-<target>.zip instead.
 #
 #   package.sh remote-bundle <version> <out-dir>
 #       Tar the Python remote-worker bundle (packaging/remote/FILES.txt +
 #       install.sh) into <out-dir>/nats-hub-remote-<version>.tar.gz
 #
 #   package.sh checksums <dir>
-#       Write <dir>/SHA256SUMS over every *.tar.gz in <dir>, then verify it.
+#       Write <dir>/SHA256SUMS over every *.tar.gz and *.zip in <dir>, then
+#       verify it.
+#
+# File modes in an archive never depend on the umask of the machine that
+# built it: directories and executables are 0755, everything else 0644.
 #
 # Asset naming is a contract with scripts/install_remote.sh and
 # packaging/remote/install.sh: they read SHA256SUMS and pick the line ending
@@ -44,11 +50,42 @@ sha256_of() {  # sha256_of <file> → hex digest
   fi
 }
 
+# An archive is shared: whoever unpacks it (root included, and root's tar
+# keeps the stored modes) gets these permissions. `cp` and `mkdir` staged the
+# files through this process's umask, so under umask 077 they are 0700/0600.
+# Set them outright. `X` adds execute only to directories and to files that
+# already had an execute bit.
+normalize_modes() {  # normalize_modes <dir>
+  chmod -R u=rwX,go=rX "$1"
+}
+
 # Deterministic-ish tarball: sorted entries, fixed owner. (GNU tar and bsdtar
 # differ in flags, so only use the portable subset.)
 make_tarball() {  # make_tarball <staging-parent> <dir-name> <out-file>
   local parent="$1" name="$2" out="$3"
+  normalize_modes "$parent/$name"
   (cd "$parent" && tar -czf "$out" "$name")
+}
+
+# Zip for Windows, through Python's zipfile: `zip` is not on every builder
+# (Git Bash has none), Python is. Entries are sorted.
+make_zip() {  # make_zip <staging-parent> <dir-name> <out-file>
+  local parent="$1" name="$2" out="$3" python
+  normalize_modes "$parent/$name"
+  python="$(command -v python3 || command -v python || true)"
+  [[ -n "$python" ]] || die "need python3 (or python) to write a .zip"
+  (cd "$parent" && "$python" - "$name" "$out" <<'PY'
+import pathlib
+import sys
+import zipfile
+
+name, out = sys.argv[1:3]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    for path in sorted(pathlib.Path(name).rglob("*")):
+        if path.is_file():
+            archive.write(path, path.as_posix())
+PY
+  )
 }
 
 # The repo is licensed by path (LICENSING.md), so every asset ships the
@@ -77,21 +114,36 @@ cmd_binaries() {
   stage="$STAGE"
   mkdir -p "$stage/$name"
 
+  # Windows binaries are <name>.exe and go into a .zip.
+  local exe="" windows=0
+  if [[ "$target" == *-windows-* ]]; then exe=".exe"; windows=1; fi
+
   local count=0 f base
-  for f in "$bin_dir"/acs "$bin_dir"/hub-*; do
+  for f in "$bin_dir"/acs"$exe" "$bin_dir"/hub-*; do
     base="$(basename "$f")"
-    # Skip cargo's side files (hub-server.d, hub-server.pdb, …).
-    [[ -f "$f" && -x "$f" && "$base" != *.* ]] || continue
+    [[ -f "$f" ]] || continue
+    if (( windows )); then
+      [[ "$base" == *.exe ]] || continue
+    else
+      # Skip cargo's side files (hub-server.d, hub-server.pdb, …).
+      [[ -x "$f" && "$base" != *.* ]] || continue
+    fi
     cp "$f" "$stage/$name/$base"
     count=$((count + 1))
   done
   (( count > 0 )) || die "no hub-* executables in $bin_dir"
-  [[ -x "$stage/$name/hub-delegate" ]] || die "hub-delegate missing from $bin_dir"
+  [[ -f "$stage/$name/hub-delegate$exe" ]] || die "hub-delegate$exe missing from $bin_dir"
 
   cp "$REPO_ROOT/README.md" "$stage/$name/"
   copy_license_files "$stage/$name"
-  make_tarball "$stage" "$name" "$out_dir/$name.tar.gz"
-  echo "wrote $out_dir/$name.tar.gz ($count binaries)"
+  if (( windows )); then
+    chmod +x "$stage/$name"/*.exe
+    make_zip "$stage" "$name" "$out_dir/$name.zip"
+    echo "wrote $out_dir/$name.zip ($count binaries)"
+  else
+    make_tarball "$stage" "$name" "$out_dir/$name.tar.gz"
+    echo "wrote $out_dir/$name.tar.gz ($count binaries)"
+  fi
 }
 
 # FILES.txt entries: non-empty lines, comments stripped.
@@ -133,10 +185,10 @@ cmd_checksums() {
   [[ -d "$dir" ]] || die "not a directory: $dir"
   local files=()
   local f
-  for f in "$dir"/*.tar.gz; do
+  for f in "$dir"/*.tar.gz "$dir"/*.zip; do
     [[ -f "$f" ]] && files+=("$(basename "$f")")
   done
-  (( ${#files[@]} > 0 )) || die "no *.tar.gz in $dir"
+  (( ${#files[@]} > 0 )) || die "no *.tar.gz or *.zip in $dir"
 
   : >"$dir/SHA256SUMS"
   for f in "${files[@]}"; do

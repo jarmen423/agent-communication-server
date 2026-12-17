@@ -7,7 +7,7 @@
 
 use anyhow::Result;
 use std::path::{Component, Path, PathBuf};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
 use super::BridgeState;
@@ -113,8 +113,7 @@ pub(super) async fn handle_http(
     path: &str,
     state: &BridgeState,
 ) -> Result<()> {
-    let mut buf = [0u8; 4096];
-    let _ = stream.read(&mut buf).await;
+    discard_request(&stream);
 
     let root = match &state.static_root {
         Some(d) => d,
@@ -157,6 +156,25 @@ pub(super) async fn handle_http(
     }
 
     Ok(())
+}
+
+/// Throw away the request, which is complete in the socket by the time a
+/// connection gets here (see `admission.rs`). Closing a socket with unread
+/// input resets the connection, and the reset can overtake the response.
+fn discard_request(stream: &TcpStream) {
+    let mut scratch = [0u8; 4096];
+    // Bounded: a client that keeps sending can't keep this loop going.
+    for _ in 0..64 {
+        if !matches!(stream.try_read(&mut scratch), Ok(n) if n > 0) {
+            break;
+        }
+    }
+}
+
+/// Answer a request the bridge won't serve, without having read it.
+pub(super) async fn refuse(stream: &mut TcpStream, status: u16, reason: &str) -> Result<()> {
+    discard_request(stream);
+    write_http_response(stream, status, reason, "text/plain", reason.as_bytes()).await
 }
 
 /// Content-Security-Policy for everything the bridge serves.

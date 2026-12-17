@@ -235,6 +235,7 @@ Feature flags, the `Storage` trait and embedding notes are in
 |---|---|
 | [`docs/OPERATOR_HUB.md`](docs/OPERATOR_HUB.md) | Stand up the central hub (systemd, firewall, TLS) |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | Auth model: tokens, TLS, per-agent credentials |
+| [`docs/AUDIT_LOG.md`](docs/AUDIT_LOG.md) | Security audit log and Prometheus security counters |
 | [`docs/JOIN_HUB.md`](docs/JOIN_HUB.md) · [`docs/QUICK_START_REMOTE.md`](docs/QUICK_START_REMOTE.md) | Join a hub from a laptop |
 | [`docs/REMOTE_INSTALL.md`](docs/REMOTE_INSTALL.md) · [`docs/REMOTE_AGENTS.md`](docs/REMOTE_AGENTS.md) | Remote workers: thin install and the WebSocket adapter |
 | [`deploy/systemd/`](deploy/systemd/) | Unit files |
@@ -246,6 +247,7 @@ Feature flags, the `Storage` trait and embedding notes are in
 | [`docs/VISUALIZER.md`](docs/VISUALIZER.md) | Browser visualizer: startup, tokens, troubleshooting |
 | [`docs/PORTABILITY.md`](docs/PORTABILITY.md) | Embedding the crate, feature flags |
 | [`docs/RELEASING.md`](docs/RELEASING.md) | Cutting a release, dry runs, install-from-release |
+| [`docs/PACKAGING.md`](docs/PACKAGING.md) | npm, Homebrew and Windows |
 
 | Background | |
 |---|---|

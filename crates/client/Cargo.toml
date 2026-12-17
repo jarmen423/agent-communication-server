@@ -99,6 +99,10 @@ crossterm = { version = "0.28", optional = true }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+# Job Objects: hub-worker kills the whole process tree of its command.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects"] }
+
 [features]
 default = []
 tui = ["dep:ratatui", "dep:crossterm"]

@@ -28,10 +28,10 @@ const WORKER_VENV_MARKER: &str = "ready-v1";
 /// Create `base/.venv` once and install `deps`; `marker` records success.
 async fn venv(base: &Path, deps: &[&str], marker: &str, what: &str) -> Result<PathBuf> {
     let dir = base.join(".venv");
-    let python = dir.join("bin/python");
+    let python = crate::platform::venv_python(&dir);
     if !python.is_file() {
         eprintln!("Creating a private Python venv in {}", dir.display());
-        let created = tokio::process::Command::new("python3")
+        let created = tokio::process::Command::new(crate::platform::SYSTEM_PYTHON)
             .arg("-m")
             .arg("venv")
             .arg(&dir)

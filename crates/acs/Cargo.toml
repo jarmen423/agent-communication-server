@@ -19,10 +19,19 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 nkeys = "0.4"
 rand = "0.8"
 fs2 = "0.4"
-libc = "0.2"
 toml_edit = "0.22"
 serde_yaml = "0.9"
-keyring = { version = "3", features = ["apple-native", "sync-secret-service", "crypto-rust", "vendored"] }
+# One real credential store per platform: Keychain, Credential Manager, the
+# Secret Service. Without its platform's feature keyring falls back to a mock
+# store that forgets everything when the process exits.
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# The private DACL of the acs directory (src/platform/acl.rs).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tempfile = "3"

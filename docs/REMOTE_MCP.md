@@ -191,6 +191,89 @@ between fetch and ack, the DM is redelivered after the consumer's
 take a DM that then comes back after `ack_wait`. Either way the DM keeps its
 `meta.id`.
 
+## Abuse limits
+
+Every HTTP request except `GET /healthz` passes one guard
+(`mcp_remote/guard.py`) after its token has been verified.
+
+**Who is limited.** A request with a verified token is limited as that
+token's `tenant/identity`. A request without one is limited by its client IP
+(an IPv6 client by its /64). An identity is never limited by its IP, because
+chat platforms send every user's calls from the same few addresses. An
+identity is only ever read from a verified token, so nobody can spend
+somebody else's budget.
+
+| Limit | Flag | Env `MCP_REMOTE_…` | Default | Over it |
+|---|---|---|---|---|
+| Requests per identity | `--rate-limit`, `--rate-burst` | `IDENTITY_RATE`, `IDENTITY_BURST` | 10/s, burst 60 | `429` + `Retry-After` |
+| Requests per client IP with no identity | `--ip-rate-limit`, `--ip-rate-burst` | `IP_RATE`, `IP_BURST` | 5/s, burst 30 | `429` + `Retry-After` |
+| Request body | `--max-body-bytes` | `MAX_BODY_BYTES` | 2 MiB | `413` |
+| Time to send a body | `--body-timeout-secs` | `BODY_TIMEOUT_SECS` | 30 s | `408` |
+| Requests/SSE streams in flight per identity | `--max-streams` | `IDENTITY_STREAMS` | 16 | `429` + `Retry-After: 1` |
+| The same per client IP with no identity | `--ip-max-streams` | `IP_STREAMS` | 8 | `429` + `Retry-After: 1` |
+| In flight in the process, all identities | `--max-total-streams` | `TOTAL_STREAMS` | 1024 | `503` + `Retry-After: 1` |
+| In flight in the process, all callers with no identity | `--max-anon-streams` | `ANON_STREAMS` | 64 | `503` + `Retry-After: 1` |
+| How long one request or stream stays open | `--max-stream-secs` | `MAX_STREAM_SECS` | 600 s | the stream is ended |
+| How long one write waits for a client that doesn't read | `--write-timeout-secs` | `WRITE_TIMEOUT_SECS` | 30 s | the request is cancelled, its slot freed |
+
+A flag wins over its variable, and `0` turns a limit off. A `429`, `413`,
+`408` or `503` from the guard has a small JSON body
+(`{"error": "rate_limited", "error_description": "…"}`).
+
+- **Token bucket.** An idle caller may send `burst` requests at once, then
+  `rate` a second. A refused request costs nothing, and `Retry-After` is the
+  whole number of seconds until the next token, so a client that waits as
+  told is served. One HTTP request is one token; MCP has no batching, and a
+  JSON array body is refused with `400`.
+- **Body.** A declared `Content-Length` over the cap is refused on the
+  headers. A chunked body is cut off at the cap. Bodies are only read behind
+  the auth check: a request without a valid token gets its `401` without the
+  endpoint buffering anything.
+- **Streams.** A tool call holds its stream until it is answered (up to 50 s
+  for a wait), and a `GET` opens an SSE stream that stays open. The caps
+  bound how many one caller, and all callers together, can hold. A stream
+  older than `--max-stream-secs` is ended, which frees its slot.
+- **Clients that don't read.** No client keeps a slot by not reading its
+  answers. Requests without a verified identity have their own pool
+  (`--max-anon-streams`), so they can never make the endpoint answer a
+  signed-in user `503`. Every answer to such a request closes its
+  connection (`Connection: close`), so a client can't pipeline requests
+  behind answers it never reads. Every write, the one that ends a stream at
+  `--max-stream-secs` included, waits at most `--write-timeout-secs` for
+  the client; then the request is cancelled and its slot freed, and the
+  connection serves nothing more (`stream_closed`/`write_timeout` in the
+  audit log).
+- **Client IP.** The address is the TCP peer's. `X-Forwarded-For` is
+  ignored unless `--forwarded-allow-ips` (env
+  `MCP_REMOTE_FORWARDED_ALLOW_IPS`) names the proxies allowed to set it:
+  IP addresses or networks; `*` and `0.0.0.0/0` are refused, and uvicorn's
+  own `$FORWARDED_ALLOW_IPS` is not read. Name only a proxy that appends the
+  address it sees to `X-Forwarded-For` or overwrites the header (nginx
+  with `$proxy_add_x_forwarded_for`, an HTTP load balancer). Never
+  name a TCP-level proxy (HAProxy `mode tcp`, nginx `stream`, stunnel,
+  `ssh -R`): it passes the client's own header through, and a forged one
+  would give the client a fresh per-IP bucket on every request. Behind a
+  proxy that isn't named, every anonymous client shares the proxy's bucket.
+- **Memory.** Each bucket table tracks at most 100 000 callers
+  (`MCP_REMOTE_MAX_KEYS`); the least recently seen is forgotten first.
+
+**NATS identity.** Each tool call runs on a NATS connection of the token's
+own identity, made with that identity's JWT and nkey. The endpoint never
+uses a credential from its environment (`NATS_CREDENTIALS_FILE`,
+`NATS_TOKEN`, `NATS_USER`/`NATS_PASSWORD`, `NATS_NKEYS_SEED`), so running
+it under `acs exec` can't make every remote user act as one identity. TLS
+settings (`NATS_CA_FILE`, …) still come from the environment.
+
+**Per process.** Replicas share no state, so with N replicas behind a load
+balancer a caller can get up to N times each limit. Divide the limits by
+the number of replicas, or hash on the `Authorization` header at the load
+balancer. A flood of TCP connections (not requests) is not something an
+application can turn away cheaply: cap connections at the reverse proxy.
+
+Every refusal is an audit line and a counter
+(`mcp_remote_security_events_total{event="rate_limited",…}`), and
+`--metrics-addr` serves the counters. See [`AUDIT_LOG.md`](AUDIT_LOG.md).
+
 ## Run it
 
 ```bash
@@ -222,7 +305,9 @@ The stub refuses to listen on a non-loopback address unless you pass
 `--insecure-dev-public`. Behind a tunnel, set `--issuer` to the public URL;
 the endpoint can still reach the control plane locally with `--cp-url`.
 Neither process logs tokens, seeds or the service key. Access logs are off
-unless you pass `--access-log`.
+unless you pass `--access-log`. The endpoint writes its security audit log
+to stderr as JSON lines (`--audit-log`, [`AUDIT_LOG.md`](AUDIT_LOG.md)) and
+exits 0 on SIGTERM once in-flight work and the audit log are flushed.
 
 ## Tests
 
@@ -236,6 +321,23 @@ unless you pass `--access-log`.
   RFC 9728 document; tools/list and identity from the token; annotations;
   turn-bounded waits; subject-injection patterns; paging; the binding; the
   stream reader with forged results; the license map. Runs in `make test`.
+- `tests/python/test_remote_mcp_abuse.py`: the limits, in process. One
+  identity sends 300 calls at once while eight others (on the same IP) send
+  15 each: the flooder gets the burst and then `429` + `Retry-After`, and
+  all 120 of the others' calls succeed. Also the per-IP fallback (and that
+  it never blocks an identity), `Retry-After` being enough, the body cap
+  (declared, chunked, stalled, and that an anonymous body is not read), the
+  stream caps, the stream lifetime, and every limit turned off. Runs in
+  `make test`.
+- `tests/python/test_remote_mcp_flood.py`: the same flood against a real
+  `python -m mcp_remote` process over sockets, with its metrics listener and
+  a file audit log. The counters and the audit lines account for every
+  refusal, and no token is in the audit file or the process log. Runs in
+  `make test`.
+- `tests/python/test_remote_mcp_audit.py` and `test_remote_mcp_limits.py`:
+  each authentication failure and its reason, that the client is told only
+  `invalid_token`, that no credential reaches any logger, the audit line
+  format and flood limit, the metrics exposition. Runs in `make test`.
 - `tests/python/test_remote_mcp_e2e.py` runs on the operator stack. It
   starts the stub, a durable bound hub-server in `T_A`, `echo-1`, and two
   endpoint replicas behind a TCP proxy the test pins to either replica. An
@@ -268,9 +370,11 @@ protocol with the MCP SDK's own OAuth client.
 - **The demo is open while it runs.** Consent auto-approves, so anyone who
   has the tunnel URLs can connect as the dev user. Run it with dev data only
   and stop it afterwards.
-- **CIMD fetching** is https-only, but private address ranges aren't
-  blocked (SSRF). A production authorization server must block them and
-  honour cache headers.
+- **CIMD fetching** is https-only and refuses a host that resolves to a
+  private, loopback or link-local address. It checks the address before the
+  fetch but doesn't pin it, so DNS rebinding can still reach one (SSRF). A
+  production authorization server must pin the resolved address and honour
+  cache headers.
 - **ChatGPT callbacks** come from H-0b research. The exact
   `connector/oauth/{callback_id}` shape and the stable redirect's host
   weren't confirmed against a live ChatGPT. Grok's OAuth requirements are
@@ -285,7 +389,9 @@ protocol with the MCP SDK's own OAuth client.
   trailing slash (`https://cp.example/`), the same as the resource
   metadata's `authorization_servers`. The JWT `iss` claim has no slash.
   Clients don't read `iss`, and the endpoint checks it exactly.
-- No per-identity rate limits yet.
+- **Limits are per process**, not shared between replicas (see "Abuse
+  limits"). There is no per-tenant limit: a tenant with many identities gets
+  each identity's budget.
 
 ## Extending it (H-1c)
 

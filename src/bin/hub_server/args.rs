@@ -20,9 +20,23 @@ pub(super) struct Args {
     #[arg(long, default_value = "nats_hub.db")]
     pub(super) db_path: String,
 
-    /// Address for the Prometheus-compatible `/metrics` endpoint.
+    /// Address for the Prometheus-compatible `/metrics` endpoint. It has no
+    /// authentication: bind it to loopback or a private interface.
     #[arg(long)]
     pub(super) metrics_addr: Option<String>,
+
+    /// Where the security audit log goes, one JSON object per line:
+    /// `stderr` (default), `stdout`, `off`, or a file path (appended to,
+    /// created 0600, reopened after logrotate moves it). Falls back to env
+    /// NATS_HUB_AUDIT_LOG. See docs/AUDIT_LOG.md.
+    #[arg(long, value_name = "DEST")]
+    pub(super) audit_log: Option<String>,
+
+    /// Agent liveness TTL (seconds): an agent that neither registers nor
+    /// sends a heartbeat for this long is audited as `agent_left`. Falls
+    /// back to env NATS_HUB_AGENT_LIVENESS_SECS, then 90.
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    pub(super) agent_liveness_secs: Option<u64>,
 
     /// Address for the WebSocket bridge (visualizer). When set (e.g.
     /// `127.0.0.1:9191`), serves a live event stream at /ws and static
@@ -151,6 +165,37 @@ pub(super) struct Args {
 }
 
 impl Args {
+    /// `--audit-log` / `NATS_HUB_AUDIT_LOG`, default stderr.
+    pub(super) fn audit_destination(&self) -> Result<nats_hub::audit::Destination> {
+        let dest = self
+            .audit_log
+            .clone()
+            .or_else(|| std::env::var("NATS_HUB_AUDIT_LOG").ok())
+            .filter(|d| !d.is_empty())
+            .unwrap_or_else(|| "stderr".to_string());
+        dest.parse()
+            .map_err(anyhow::Error::msg)
+            .context("--audit-log")
+    }
+
+    /// `--agent-liveness-secs` / `NATS_HUB_AGENT_LIVENESS_SECS`, default 90.
+    pub(super) fn agent_liveness(&self) -> Result<std::time::Duration> {
+        let secs = match self.agent_liveness_secs {
+            Some(secs) => secs,
+            None => match std::env::var("NATS_HUB_AGENT_LIVENESS_SECS") {
+                Ok(raw) if !raw.is_empty() => raw
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|secs| *secs >= 1)
+                    .with_context(|| {
+                        format!("NATS_HUB_AGENT_LIVENESS_SECS {raw:?}: must be a whole number >= 1")
+                    })?,
+                _ => nats_hub::router::DEFAULT_AGENT_LIVENESS.as_secs(),
+            },
+        };
+        Ok(std::time::Duration::from_secs(secs))
+    }
+
     /// The validated `--tenant` / `NATS_HUB_TENANT` label.
     pub(super) fn tenant_label(&self) -> Result<Option<String>> {
         let label = self

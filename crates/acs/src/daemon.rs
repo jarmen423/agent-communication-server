@@ -4,6 +4,11 @@ use anyhow::{bail, Context, Result};
 use rand::Rng;
 use std::{collections::HashMap, path::Path, process::Stdio, time::Duration};
 
+/// A file in the device directory that asks the daemon to stop. `acs down`
+/// writes it where there is no SIGTERM to send (Windows); the daemon looks
+/// for it once a second on every platform.
+const STOP_FILE: &str = "daemon.stop";
+
 pub fn running(root: &Path) -> bool {
     local::lock(root, "daemon.lock").is_err()
 }
@@ -29,6 +34,8 @@ pub async fn foreground(root: &Path) -> Result<()> {
     let _daemon = local::lock(root, "daemon.lock").context("daemon already running")?;
     crate::tenants::device(root)?;
     let stop = stopped();
+    // A request left behind by a daemon that died before honouring it.
+    let _ = std::fs::remove_file(root.join(STOP_FILE));
     local::atomic_private(
         &root.join("daemon.pid"),
         std::process::id().to_string().as_bytes(),
@@ -40,6 +47,9 @@ pub async fn foreground(root: &Path) -> Result<()> {
         tokio::select! {
             _ = &mut stop => break,
             _ = tokio::time::sleep(Duration::from_secs(1)) => (),
+        }
+        if root.join(STOP_FILE).exists() {
+            break;
         }
         let Ok(_operation) = local::lock(root, "operation.lock") else {
             continue;
@@ -93,6 +103,7 @@ pub async fn foreground(root: &Path) -> Result<()> {
         }
     }
     let _ = std::fs::remove_file(root.join("daemon.pid"));
+    let _ = std::fs::remove_file(root.join(STOP_FILE));
     eprintln!("acs credential daemon stopped");
     Ok(())
 }
@@ -110,6 +121,8 @@ pub async fn down(root: &Path) -> Result<()> {
                 bail!("cannot stop credential daemon");
             }
         }
+        #[cfg(not(unix))]
+        local::atomic_private(&root.join(STOP_FILE), b"stop")?;
         for _ in 0..100 {
             if !running(root) {
                 println!("Daemon stopped");
@@ -238,12 +251,15 @@ pub async fn restart_after_upgrade(root: &Path) {
                 bail!("service unload failed");
             }
             up(root).await?;
-            let mut cmd = tokio::process::Command::new("launchctl");
             #[cfg(unix)]
+            let uid = unsafe { libc::getuid() };
+            #[cfg(not(unix))]
+            let uid = 0; // launchd is macOS only; this branch never runs elsewhere
+            let mut cmd = tokio::process::Command::new("launchctl");
             cmd.args([
                 "kickstart",
                 "-k",
-                &format!("gui/{}/com.agentmemorylabs.acs", unsafe { libc::getuid() }),
+                &format!("gui/{uid}/com.agentmemorylabs.acs"),
             ]);
             cmd
         } else {
